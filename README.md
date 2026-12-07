@@ -21,6 +21,8 @@ Take direct orders from a fictional US Commander, patrol combat theaters in a he
   - `Space`: Nitro Turbo Boost
   - On-Screen Virtual Controls for touch & mobile devices
 
+- **Hull & Survival**: Hostile convoy fire and SAM hits wear down your hull (shown in the driving HUD). Armor upgrades raise it, field repairs kick in after 6 seconds out of contact, and if the hull hits zero the mission fails: pay a recovery fee (10% of the war chest, max $50,000) to redeploy at the start point.
+
 ### 2. Realistic 3D Architecture & Towns
 - **Detailed Colorful Houses**: Multi-story residences, Craftsman bungalows, Cape Cod cottages, Mediterranean villas, and Governor manor estates.
 - **Procedural Canvas Textures**: Realistic horizontal clapboard siding planks, architectural roof shingles, and running bond brick chimneys.

@@ -24,8 +24,10 @@ import {
   DEFAULT_GAME_SETTINGS,
   DEFAULT_VEHICLE_UPGRADES,
   INITIAL_COMMANDER_DIRECTIVES,
-  INITIAL_STRIKE_ASSETS
+  INITIAL_STRIKE_ASSETS,
+  VEHICLE_CATALOG_ITEMS
 } from './data/gameDefaults';
+import { maxHullFor, repairFeeFor, HULL_REGEN_DELAY_MS, HULL_REGEN_PER_SEC, REDEPLOY_GRACE_MS } from './utils/hull';
 import { generateTheaterTargets } from './utils/theaterGenerator';
 import { soundEngine } from './audio/soundEngine';
 import { BootSplashScreen } from './components/BootSplashScreen';
@@ -63,6 +65,14 @@ export default function App() {
   const [strikeAssets, setStrikeAssets] = useState<StrikeAsset[]>(INITIAL_STRIKE_ASSETS);
   const [vehicleUpgrades, setVehicleUpgrades] = useState<VehicleUpgradeState>(DEFAULT_VEHICLE_UPGRADES);
   const [selectedAssetId, setSelectedAssetId] = useState<string>('f16_strafe');
+
+  // Vehicle hull: hostile fire wears it down; at zero the vehicle is destroyed.
+  const maxHull = maxHullFor(VEHICLE_CATALOG_ITEMS, vehicleUpgrades);
+  const [hull, setHull] = useState<number>(maxHull);
+  const [vehicleDestroyed, setVehicleDestroyed] = useState(false);
+  const [respawnToken, setRespawnToken] = useState(0);
+  const lastHitAtRef = useRef(0);
+  const redeployedAtRef = useRef(-Infinity);
   const [theaters, setTheaters] = useState<CombatTheater[]>(COMBAT_THEATERS);
   const [activeTheaterId, setActiveTheaterId] = useState<string>('metropolis_alpha');
   const [targets, setTargets] = useState<DestructibleTarget[]>([]);
@@ -162,6 +172,50 @@ export default function App() {
   const [isMuted, setIsMuted] = useState<boolean>(false);
 
   // Add Combat Log Helper
+  // Armor upgrades, a vehicle swap or a loaded save keep the same hull percentage.
+  const prevMaxHullRef = useRef(maxHull);
+  useEffect(() => {
+    const prev = prevMaxHullRef.current;
+    prevMaxHullRef.current = maxHull;
+    if (prev !== maxHull && prev > 0) setHull((h) => Math.round((h / prev) * maxHull));
+  }, [maxHull]);
+
+  // Field repairs: out of contact for a few seconds, the hull slowly recovers.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (vehicleDestroyed) return;
+      if (performance.now() - lastHitAtRef.current < HULL_REGEN_DELAY_MS) return;
+      setHull((h) => (h >= maxHull ? h : Math.min(maxHull, h + maxHull * HULL_REGEN_PER_SEC * 0.5)));
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [maxHull, vehicleDestroyed]);
+
+  const handlePlayerHit = useCallback(
+    (damage: number) => {
+      if (vehicleDestroyed) return;
+      // Brief grace period right after a redeploy so convoys can't spawn-camp.
+      if (performance.now() - redeployedAtRef.current < REDEPLOY_GRACE_MS) return;
+      lastHitAtRef.current = performance.now();
+      setHull((h) => {
+        const next = Math.max(0, h - damage);
+        if (next === 0 && h > 0) setVehicleDestroyed(true);
+        return next;
+      });
+    },
+    [vehicleDestroyed]
+  );
+
+  const repairFee = repairFeeFor(cash);
+  const handleRedeploy = () => {
+    setCash((c) => c - repairFeeFor(c));
+    setHull(maxHull);
+    setVehicleDestroyed(false);
+    setRespawnToken((t) => t + 1);
+    lastHitAtRef.current = 0;
+    redeployedAtRef.current = performance.now();
+    soundEngine.playRadioClick();
+  };
+
   const addCombatLog = useCallback((text: string) => {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     setCombatLogs((prev) => [...prev.slice(-15), { id: Math.random().toString(), text, time }]);
@@ -1034,7 +1088,42 @@ export default function App() {
           isFlightMode={isFlightMode}
           flaresActive={flaresActive}
           onReticleMove={(x, z) => setReticlePos({ x, z })}
+          onPlayerHit={handlePlayerHit}
+          hullPct={(hull / maxHull) * 100}
+          inputLocked={vehicleDestroyed}
+          respawnToken={respawnToken}
         />
+
+        {vehicleDestroyed && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm pointer-events-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="destroyed-title"
+            data-testid="vehicle-destroyed"
+          >
+            <div className="w-[min(92vw,380px)] rounded-2xl border border-red-700/60 bg-slate-950/95 p-6 text-center font-mono shadow-2xl">
+              <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-red-400">Mission failed</div>
+              <h2 id="destroyed-title" className="mt-2 text-2xl font-black text-white">VEHICLE DESTROYED</h2>
+              <p className="mt-3 text-xs leading-relaxed text-slate-300">
+                Hostile fire knocked out your hull. Recovery crews can tow it back and rebuild it at the deployment point.
+              </p>
+              <div className="mt-4 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-slate-300">
+                Recovery and repair fee:{' '}
+                <span className="font-bold text-amber-400">${repairFee.toLocaleString()}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleRedeploy}
+                className="mt-5 w-full rounded-xl bg-red-600 px-4 py-3 text-sm font-black uppercase tracking-wider text-white hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-400"
+                autoFocus
+              >
+                Redeploy
+              </button>
+              <p className="mt-3 text-[10px] text-slate-500">Tip: armor upgrades in the Hangar raise your hull. Keep moving and pop flares against SAMs.</p>
+            </div>
+          </div>
+        )}
 
         {/* FIXED FLOATING COMMANDER BRIEFING DRAWER */}
         <div className="fixed top-14 left-3 sm:left-4 z-30 max-w-[290px] sm:max-w-sm w-full pointer-events-auto">
