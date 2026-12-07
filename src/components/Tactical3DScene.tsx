@@ -41,6 +41,14 @@ interface Tactical3DSceneProps {
   isFlightMode?: boolean;
   flaresActive?: boolean;
   onReticleMove?: (x: number, z: number) => void;
+  /** Hostile fire that reached the player's vehicle (hull damage in HP). */
+  onPlayerHit?: (damage: number, source: 'tracer' | 'sam') => void;
+  /** Current hull as 0–100 for the HUD bar. */
+  hullPct?: number;
+  /** True while the vehicle is destroyed: driving input is ignored. */
+  inputLocked?: boolean;
+  /** Bump to put the vehicle back at the deployment point. */
+  respawnToken?: number;
 }
 
 interface ExplosionInstance {
@@ -231,9 +239,18 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
   weather = 'clear',
   isFlightMode = false,
   flaresActive = false,
-  onReticleMove
+  onReticleMove,
+  onPlayerHit,
+  hullPct = 100,
+  inputLocked = false,
+  respawnToken = 0
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  // Fresh callback/flags for the long-lived animation loop (avoids stale closures).
+  const onPlayerHitRef = useRef(onPlayerHit);
+  onPlayerHitRef.current = onPlayerHit;
+  const inputLockedRef = useRef(inputLocked);
+  inputLockedRef.current = inputLocked;
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   // References to keep scene objects alive across renders
@@ -470,6 +487,21 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       joystickVectorRef.current = { x: 0, y: 0, isBoosting: false };
     }
   }, [joystickVector]);
+
+  // Redeploy: put the vehicle back at the deployment point with a full nitro tank.
+  useEffect(() => {
+    if (!respawnToken) return;
+    const veh = vehicleStateRef.current;
+    veh.x = 0;
+    veh.z = 15;
+    veh.altitude = 0;
+    veh.rotationY = 0;
+    veh.speed = 0;
+    veh.steerAngle = 0;
+    veh.boostFuel = 100;
+    veh.isBoosting = false;
+    vehicleGroupRef.current?.position.set(0, 0, 15);
+  }, [respawnToken]);
 
   const [hoveredTarget, setHoveredTarget] = useState<DestructibleTarget | null>(null);
   const [hudSpeed, setHudSpeed] = useState<number>(0);
@@ -899,6 +931,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
     // Keyboard driving listener
     const handleKeyDown = (e: KeyboardEvent) => {
       const code = e.code;
+      if (inputLockedRef.current) return;
       if (code === 'KeyW' || code === 'ArrowUp') keysRef.current.forward = true;
       if (code === 'KeyS' || code === 'ArrowDown') keysRef.current.backward = true;
       if (code === 'KeyA' || code === 'ArrowLeft') keysRef.current.left = true;
@@ -1233,6 +1266,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
             trigger3DExplosion(missile.mesh.position.x, missile.mesh.position.z, 5.0, false);
             onAddCombatLog("💥 DIRECT SAM IMPACT: Structural fuselage armor compromised!");
             soundEngine.playExplosion(2.5);
+            onPlayerHitRef.current?.(220, 'sam');
           } else if (closestDecoy && missile.mesh.position.distanceTo(closestDecoy.mesh.position) < 1.8) {
             scene.remove(missile.mesh);
             samMissilesRef.current.splice(i, 1);
@@ -1282,6 +1316,13 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
 
           onAddCombatLog("🔫 CONTACT: Hostile land convoys engaged! Bullet tracers detected!");
           soundEngine.playRadioClick();
+
+          // Hit chance falls off with range and with how fast the player is moving.
+          const speedFactor = Math.min(1, Math.abs(vehicleStateRef.current.speed) / 30);
+          const hitChance = 0.7 - (dist / 28) * 0.3 - speedFactor * 0.25;
+          if (!inputLockedRef.current && Math.random() < hitChance) {
+            onPlayerHitRef.current?.(25, 'tracer');
+          }
         }
       });
 
@@ -2217,16 +2258,21 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
     const group = vehicleGroupRef.current;
     if (!group) return;
 
+    // A destroyed vehicle coasts to a stop and ignores all driving input.
+    if (inputLockedRef.current) {
+      keys.forward = keys.backward = keys.left = keys.right = keys.boost = false;
+    }
+    const lockedJoy = inputLockedRef.current;
     // Read Joystick Inputs directly from ref for real-time responsiveness
-    const joyX = joystickVectorRef.current?.x ?? 0;
-    const joyY = joystickVectorRef.current?.y ?? 0;
+    const joyX = lockedJoy ? 0 : joystickVectorRef.current?.x ?? 0;
+    const joyY = lockedJoy ? 0 : joystickVectorRef.current?.y ?? 0;
     const joyActive = Math.hypot(joyX, joyY) > 0.04;
 
     const isForward = keys.forward || joyY < -0.15;
     const isBackward = keys.backward || joyY > 0.15;
     const isLeft = keys.left || joyX < -0.15;
     const isRight = keys.right || joyX > 0.15;
-    const isBoostInput = keys.boost || !!joystickVectorRef.current?.isBoosting;
+    const isBoostInput = keys.boost || (!lockedJoy && !!joystickVectorRef.current?.isBoosting);
 
     const throttleIntensity = joyActive ? Math.min(1.0, Math.abs(joyY)) : 1.0;
     const steerIntensity = joyActive ? Math.min(1.0, Math.abs(joyX)) : 1.0;
@@ -3308,6 +3354,21 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
                 {activeVehInfo.hasGun && <span className="text-[8px] bg-sky-950 text-sky-400 px-1 rounded border border-sky-700/50">GUN</span>}
               </div>
               <div className="text-lg font-black text-white">{hudSpeed} <span className="text-[10px] text-slate-400">KM/H</span></div>
+            </div>
+          </div>
+
+          <div className="w-px h-8 bg-slate-800" />
+
+          <div data-testid="hull-bar">
+            <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-between gap-2">
+              <span className={hullPct <= 30 ? 'text-red-400' : 'text-emerald-400'}>HULL</span>
+              <span>{Math.max(0, Math.round(hullPct))}%</span>
+            </div>
+            <div className="w-24 h-2 bg-slate-800 rounded-full overflow-hidden mt-1">
+              <div
+                className={`h-full transition-all ${hullPct <= 30 ? 'bg-red-500' : hullPct <= 60 ? 'bg-amber-400' : 'bg-emerald-500'}`}
+                style={{ width: `${Math.max(0, Math.min(100, hullPct))}%` }}
+              />
             </div>
           </div>
 
