@@ -2,7 +2,7 @@
 
 A real-time 3D tactical warfare simulator built with React, Three.js WebGL, Tailwind CSS, and Firebase.
 
-Take direct orders from Commander-in-Chief Donald Trump, patrol combat theaters in a heavily armored military-grade Jeep, smash through destructible towns, and call in devastating tactical air support to unlock strategic nuclear capabilities.
+Take direct orders from a fictional US Commander, patrol combat theaters in a heavily armored military-grade Jeep, smash through destructible towns, and call in devastating tactical air support, up to the fictional Thunder Bomb.
 
 ---
 
@@ -27,15 +27,15 @@ Take direct orders from Commander-in-Chief Donald Trump, patrol combat theaters 
 - **Authentic Details**: Louvered window shutters in contrasting colors, covered front porches with columns, white picket fences, manicured lawns, asphalt driveways with parked civilian cars, and garden shade trees.
 - **Physics Debris**: Collapsing buildings shatter into realistic timber siding, roof tile fragments, and dust smoke plumes.
 
-### 3. Direct Presidential Orders & Bounties
-- Real-time Commander-in-Chief situation room directives with direct orders and speech synthesis.
+### 3. Commander Orders & Bounties
+- Real-time situation room directives from a fictional US Commander, with optional speech-synthesis voiceover (toggle in Settings).
 - Complete targeted objectives (ramming specific targets, eliminating bunkers, crushing fuel grids) to claim cash bounties.
 
 ### 4. USAF Strategic Strike Arsenal
 - **Air Support**: F-16 Falcon Strafe, F-35 Lightning Precision JDAM.
 - **Heavy Bombers**: AC-130 Spooky Gunship, B-2 Spirit Stealth Carpet Bomb.
 - **Strategic Ordnance**: GBU-43/B MOAB ("Mother of All Bombs"), "Rods from God" Kinetic Orbital Bombardment.
-- **Nuclear Capability**: Trident Thermonuclear ICBM with blinding atomic flash, shockwave, and total grid annihilation.
+- **Thunder Bomb**: A fictional thunder-charge strike weapon with a blinding flash, deafening shockwave and colossal blast cloud. Saves from older versions are migrated automatically.
 
 ### 5. Tactical NORAD Telemetry
 - Military strike damage readouts (`-1,200 HP DMG`).
