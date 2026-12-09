@@ -45,12 +45,12 @@ export const TacticalCombatOverlays: React.FC<TacticalCombatOverlaysProps> = ({
         </div>
       )}
 
-      {/* NORAD Tactical Telemetry Live Log */}
+      {/* Tactical Telemetry Live Log */}
       <div className="absolute bottom-24 right-4 max-w-xs w-full hidden md:flex flex-col gap-1 bg-slate-950/80 backdrop-blur-md p-2.5 rounded-xl border border-slate-800 text-[10px] font-mono text-slate-300 shadow-xl">
         <div className="text-[9px] uppercase font-bold text-slate-400 border-b border-slate-800/80 pb-1 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>NORAD Strike Telemetry</span>
+            <span>Strike Telemetry</span>
           </div>
           <span className="text-emerald-400 font-bold">SECURE CHANNEL</span>
         </div>
