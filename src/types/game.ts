@@ -175,7 +175,7 @@ export interface CombatTheater {
   codename: string;
   country: string;
   region: string;
-  threatLevel: 'DEFCON 4' | 'DEFCON 3' | 'DEFCON 2' | 'DEFCON 1' | 'CRITICAL';
+  threatLevel: 'ALERT 4' | 'ALERT 3' | 'ALERT 2' | 'ALERT 1' | 'CRITICAL';
   description: string;
   accentColor: string;
   groundColor: string;
