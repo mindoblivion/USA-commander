@@ -3,15 +3,27 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  // Android (Play) build is offline/local-only: alias the Firebase SDK to an
+  // inert stub so no Firebase code or project config ships in the AAB.
+  // The web build (default mode) uses the real SDK unchanged.
+  const isAndroidBuild = mode === 'android';
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
+      alias: [
+        ...(isAndroidBuild
+          ? [{ find: /^firebase\/(app|auth|firestore)$/, replacement: path.resolve(__dirname, 'src/firebase/nativeStub.ts') }]
+          : []),
+        { find: '@', replacement: path.resolve(__dirname, '.') },
+      ],
     },
     build: {
+      minify: 'esbuild',
+      cssMinify: 'esbuild',
+      sourcemap: false,
+      reportCompressedSize: false,
+      chunkSizeWarningLimit: 700,
       rollupOptions: {
         output: {
           // Split large third-party libraries into their own long-cacheable chunks
@@ -22,7 +34,7 @@ export default defineConfig(() => {
             if (id.includes('/three/')) return 'three';
             if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'firebase';
             if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) return 'react';
-            if (id.includes('/motion') || id.includes('/framer-motion/') || id.includes('/lucide-react/')) return 'ui';
+            if (id.includes('/lucide-react/')) return 'ui';
             return 'vendor';
           },
         },
