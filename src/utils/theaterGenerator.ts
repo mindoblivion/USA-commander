@@ -76,7 +76,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
     const shutterColor = HOUSE_SHUTTER_COLORS[(i * 2) % HOUSE_SHUTTER_COLORS.length];
 
     let type: TargetCategory = 'suburban_house';
-    let name = 'Two-Story Suburban House';
+    let name = 'Legion-Occupied Two-Story Strongpoint';
     let width = 5.2;
     let height = 4.4;
     let depth = 5.0;
@@ -115,7 +115,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         hasYard = false;
       } else {
         type = 'villa';
-        name = 'Middle Eastern Adobe Courtyard Compound';
+        name = 'Adobe Courtyard Compound (Legion Post)';
         width = 6.2;
         height = 3.6;
         depth = 5.8;
@@ -142,7 +142,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         hasYard = false;
       } else {
         type = 'townhouse';
-        name = 'Three-Story Officer Townhouse';
+        name = 'Three-Story Legion Officer Townhouse';
         width = 4.8;
         height = 5.6;
         depth = 4.8;
@@ -169,7 +169,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         hasYard = false;
       } else {
         type = 'cape_cod_house';
-        name = 'Coastal Harbor Residence';
+        name = 'Legion Coastal Harbor Post';
         width = 4.8;
         height = 4.0;
         depth = 4.8;
@@ -196,7 +196,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         hasYard = false;
       } else {
         type = 'modern_house';
-        name = 'Contemporary Glass Smart Villa';
+        name = 'Legion Glass Command Villa';
         width = 6.2;
         height = 4.6;
         depth = 5.8;
@@ -223,7 +223,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         hasYard = false;
       } else {
         type = 'cottage';
-        name = 'Insulated Polar Outpost Chalet';
+        name = 'Legion Polar Outpost';
         width = 4.8;
         height = 4.0;
         depth = 4.8;
@@ -260,7 +260,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         floors = 3;
       } else if (plot.zone === 'commercial') {
         type = 'townhouse';
-        name = 'Commercial Plaza & Gas Depot';
+        name = 'Legion Supply Plaza & Fuel Depot';
         width = 5.8;
         height = 5.2;
         depth = 5.4;
@@ -276,7 +276,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         floors = 2;
       } else if (plot.zone === 'industrial') {
         type = 'refinery';
-        name = 'Municipal Utility Fuel Terminal';
+        name = 'Legion Utility Fuel Terminal';
         width = 5.4;
         height = 6.4;
         depth = 5.4;
@@ -285,7 +285,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         hasYard = false;
       } else if (i % 3 === 0) {
         type = 'colonial_house';
-        name = 'Classic Brick Colonial Home';
+        name = 'Legion Brick Colonial Strongpoint';
         width = 5.6;
         height = 4.8;
         depth = 5.2;
@@ -301,7 +301,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         floors = 2;
       } else if (i % 2 === 0) {
         type = 'craftsman_bungalow';
-        name = 'Craftsman Family Bungalow';
+        name = 'Legion Craftsman Bungalow Post';
         width = 5.0;
         height = 3.8;
         depth = 4.8;
@@ -317,7 +317,7 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
         floors = 1;
       } else {
         type = 'suburban_house';
-        name = 'Two-Story Suburban House';
+        name = 'Legion-Occupied Two-Story Strongpoint';
         width = 5.2;
         height = 4.4;
         depth = 5.0;
@@ -364,13 +364,14 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
   });
 
   // 2. Add Sidewalk Pedestrians along City Streets
+  // Armed Iron Legion sentries only — no civilian targets.
   const pedestrianNames = [
-    'Suburban Pedestrian',
-    'Enemy Insurgent Guard',
-    'City Commuter',
+    'Iron Legion Sentry',
+    'Iron Legion Guard',
     'Armed Sentinel',
-    'Town Civilian',
-    'Street Officer'
+    'Legion Patrol Trooper',
+    'Legion Checkpoint Guard',
+    'Legion Perimeter Sentry'
   ];
 
   // Placed on road sidewalks (X = -28, 0, 28; Z = -28, 0, 28)
@@ -401,14 +402,14 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
     });
   }
 
-  // 3. Add Curbside Parked Civilian Vehicles
+  // 3. Add Legion motor-pool parked vehicles
   const carColors = ['#dc2626', '#2563eb', '#16a34a', '#d97706', '#475569', '#f8fafc', '#0f172a'];
   for (let c = 0; c < 8; c++) {
     const angle = (c / 8) * Math.PI * 2 + 0.4;
     const dist = 16 + (c % 2) * 16;
     targets.push({
       id: `${theater.id}_car_${c}`,
-      name: 'Curbside Sedan / SUV',
+      name: 'Legion Motor-Pool Sedan / SUV',
       type: 'parked_car',
       x: Math.cos(angle) * dist,
       z: Math.sin(angle) * dist,
@@ -425,13 +426,13 @@ export function generateTheaterTargets(theater: CombatTheater): DestructibleTarg
     });
   }
 
-  // 4. Add Municipal Streetlight Poles at City Intersections
+  // 4. Add perimeter streetlight poles at theater intersections
   for (let l = 0; l < 8; l++) {
     const angle = (l / 8) * Math.PI * 2 + 0.2;
     const dist = 22 + (l % 2) * 12;
     targets.push({
       id: `${theater.id}_light_${l}`,
-      name: 'Municipal Streetlight',
+      name: 'Legion Perimeter Streetlight',
       type: 'street_light',
       x: Math.cos(angle) * dist,
       z: Math.sin(angle) * dist,
