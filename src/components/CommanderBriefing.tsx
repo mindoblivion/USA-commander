@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Volume2, VolumeX, Award, ChevronUp, ChevronDown, CheckCircle2, AlertOctagon, Flame } from 'lucide-react';
 import { CommanderDirective } from '../types/game';
 
-const COMMANDER_PORTRAIT = '/art/commander_portrait.png';
+const COMMANDER_PORTRAIT = '/art/commander_portrait.jpg';
 
 interface CommanderBriefingProps {
   directive: CommanderDirective;

@@ -272,6 +272,63 @@ class SoundEngine {
     }
   }
 
+
+  /** Short metallic ram/collision thud (jsfxr-style, synthesized: no sample files). */
+  public playRamImpact(intensity: number = 1.0) {
+    try {
+      this.initContext();
+      if (!this.ctx || !this.sfxGain) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(180 * intensity, now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.22);
+      gain.gain.setValueAtTime(0.5 * intensity, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.connect(gain); gain.connect(this.sfxGain);
+      osc.start(now); osc.stop(now + 0.25);
+    } catch { /* Audio fallback */ }
+  }
+
+  /** Two-tone hull-critical alarm. */
+  public playHullAlarm() {
+    try {
+      this.initContext();
+      if (!this.ctx || !this.sfxGain) return;
+      const now = this.ctx.currentTime;
+      [0, 0.18].forEach((off, i) => {
+        const osc = this.ctx!.createOscillator();
+        const gain = this.ctx!.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(i ? 660 : 880, now + off);
+        gain.gain.setValueAtTime(0.08, now + off);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + off + 0.16);
+        osc.connect(gain); gain.connect(this.sfxGain!);
+        osc.start(now + off); osc.stop(now + off + 0.16);
+      });
+    } catch { /* Audio fallback */ }
+  }
+
+  /** Rising three-note victory fanfare. */
+  public playVictoryFanfare() {
+    try {
+      this.initContext();
+      if (!this.ctx || !this.sfxGain) return;
+      const now = this.ctx.currentTime;
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
+        const osc = this.ctx!.createOscillator();
+        const gain = this.ctx!.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.14);
+        gain.gain.setValueAtTime(0.18, now + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.45);
+        osc.connect(gain); gain.connect(this.sfxGain!);
+        osc.start(now + i * 0.14); osc.stop(now + i * 0.14 + 0.45);
+      });
+    } catch { /* Audio fallback */ }
+  }
+
   /**
    * Direct Commander Voice Dispatch using Web Speech API
    */

@@ -127,7 +127,7 @@ export async function saveCampaignToCloud(data: CloudSaveData): Promise<boolean>
     await setDoc(doc(db, 'users', user.uid), {
       ...data,
       userId: user.uid,
-      email: user.email || data.email || 'commander@usaf.mil',
+      email: user.email || data.email || '',
       updatedAt: new Date().toISOString()
     }, { merge: true });
 

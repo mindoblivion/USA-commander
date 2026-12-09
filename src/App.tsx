@@ -52,13 +52,22 @@ import {
 } from './utils/saveMigration';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { AchievementsModal } from './components/AchievementsModal';
+import { HowToPlayModal } from './components/HowToPlayModal';
+import { isNativeApp } from './utils/platform';
 import { Radio } from 'lucide-react';
 
 const STORAGE_KEY = 'usa_commander_save_v2';
 
 export default function App() {
   // Game States
-  const [inGame, setInGame] = useState<boolean>(false);
+  const nativeApp = isNativeApp();
+  const [inGame, setInGame] = useState<boolean>(() => new URLSearchParams(window.location.search).has('deploy'));
+  const [howToOpen, setHowToOpen] = useState<boolean>(() => {
+    try { return !localStorage.getItem('usa_commander_seen_howto'); } catch { return false; }
+  });
+  const [paused, setPaused] = useState<boolean>(false);
+  const [victoryOpen, setVictoryOpen] = useState<boolean>(false);
+  const victoryAwardedRef = useRef<string>('');
   const [cash, setCash] = useState<number>(150000);
   const [totalDevastationCash, setTotalDevastationCash] = useState<number>(0);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_GAME_SETTINGS);
@@ -94,6 +103,7 @@ export default function App() {
 
   // Real-time Chat Sync Effect
   useEffect(() => {
+    if (nativeApp) return; // Play build: no user-generated chat (see PLAY.md)
     const q = query(
       collection(db, 'coop_chat'),
       orderBy('createdAt', 'desc'),
@@ -223,11 +233,12 @@ export default function App() {
 
   // Firebase auth state monitoring & optional connection test
   useEffect(() => {
+    if (nativeApp) { addCombatLog('Local save mode active.'); return; }
     testConnection().then((ok) => {
       if (ok) {
-        addCombatLog('NORAD Uplink: Firebase Firestore online.');
+        addCombatLog('Command uplink: cloud save online.');
       } else {
-        addCombatLog('NORAD Uplink: Local storage mode active.');
+        addCombatLog('Command uplink: local storage mode active.');
       }
     });
 
@@ -393,6 +404,38 @@ export default function App() {
   const currentHp = targets.reduce((sum, t) => sum + (t.isDestroyed ? 0 : t.hp), 0);
   const destructionPct = totalHp > 0 ? Math.round(((totalHp - currentHp) / totalHp) * 100) : 0;
 
+  // Theater victory: 100% destroyed, bonus awarded once per theater entry.
+  useEffect(() => {
+    if (!inGame || targets.length === 0 || destructionPct < 100) return;
+    const key = `${activeTheaterId}:${targets.length}`;
+    if (victoryAwardedRef.current === key) return;
+    victoryAwardedRef.current = key;
+    const bonus = Math.round(activeTheater.totalCityValue * 0.1);
+    setCash((c) => c + bonus);
+    setTotalDevastationCash((c) => c + bonus);
+    confetti({ particleCount: 180, spread: 90, origin: { y: 0.6 } });
+    soundEngine.playVictoryFanfare();
+    addCombatLog(`THEATER PACIFIED: ${activeTheater.name}. Victory bonus +$${bonus.toLocaleString()}.`);
+    setTimeout(() => triggerUnlockMedal('destruction_100', '100% Destruction', '🏆'), 400);
+    setVictoryOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destructionPct, inGame, targets.length, activeTheaterId]);
+
+  // Pause with Esc / P while deployed.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!inGame) return;
+      if (e.key === 'Escape' || e.key.toLowerCase() === 'p') setPaused((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inGame]);
+
+  const closeHowTo = () => {
+    setHowToOpen(false);
+    try { localStorage.setItem('usa_commander_seen_howto', '1'); } catch { /* ignore */ }
+  };
+
   // FPS monitor loop
   useEffect(() => {
     let frameCount = 0;
@@ -523,6 +566,7 @@ export default function App() {
   // LAUNCH AIRSTRIKE / BOMB DROP
   const handleLaunchStrike = useCallback(
     (worldX: number, worldZ: number) => {
+      if (paused || vehicleDestroyed || victoryOpen) return;
       if (activeAsset.currentCooldown > 0) {
         soundEngine.playRadioClick();
         return;
@@ -698,7 +742,10 @@ export default function App() {
       settings.overlays?.targetTelemetry,
       settings.commanderVoice,
       settings.commanderVoiceVolume,
-      addCombatLog
+      addCombatLog,
+      paused,
+      vehicleDestroyed,
+      victoryOpen
     ]
   );
 
@@ -866,13 +913,13 @@ export default function App() {
   const handleToggleCalibration = (key: 'napalmPools' | 'depletedUranium', cost: number) => {
     if (calibrations[key]) {
       setCalibrations((prev) => ({ ...prev, [key]: false }));
-      addCombatLog(`Deactivated armory calibration: ${key === 'napalmPools' ? 'NAPALM CORE' : 'DEPLETED URANIUM'}`);
+      addCombatLog(`Deactivated armory calibration: ${key === 'napalmPools' ? 'INCENDIARY CORE' : 'AP ROUNDS'}`);
     } else {
       if (cash < cost) return;
       setCash((c) => c - cost);
       setCalibrations((prev) => ({ ...prev, [key]: true }));
       soundEngine.playRadioClick();
-      addCombatLog(`ACTIVATED ARMORY CALIBRATION: ${key === 'napalmPools' ? 'NAPALM COMBUSTIVE CORES' : 'DEPLETED URANIUM AP ROUNDS'}`);
+      addCombatLog(`ACTIVATED ARMORY CALIBRATION: ${key === 'napalmPools' ? 'INCENDIARY CORES' : 'ARMOR-PIERCING ROUNDS'}`);
     }
   };
 
@@ -917,7 +964,7 @@ export default function App() {
     );
 
     confetti({ particleCount: 60, spread: 50 });
-    addCombatLog(`UNLOCKED USAF Strategic Asset: ${asset.name} (${asset.code})!`);
+    addCombatLog(`UNLOCKED Strategic Asset: ${asset.name} (${asset.code})!`);
   };
 
   // Vehicle Switch & Purchase Handlers
@@ -979,6 +1026,7 @@ export default function App() {
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenHangar={() => setHangarOpen(true)}
           onOpenTheaters={() => setTheaterModalOpen(true)}
+          onOpenHowTo={() => setHowToOpen(true)}
           cash={cash}
           activeTheater={activeTheater}
           activeVehicleId={vehicleUpgrades.activeVehicleId}
@@ -1031,6 +1079,7 @@ export default function App() {
           onClose={() => setAchievementsOpen(false)}
           unlockedMedals={unlockedMedals}
         />
+        <HowToPlayModal isOpen={howToOpen} onClose={closeHowTo} />
       </>
     );
   }
@@ -1090,7 +1139,7 @@ export default function App() {
           onReticleMove={(x, z) => setReticlePos({ x, z })}
           onPlayerHit={handlePlayerHit}
           hullPct={(hull / maxHull) * 100}
-          inputLocked={vehicleDestroyed}
+          inputLocked={vehicleDestroyed || paused || victoryOpen}
           respawnToken={respawnToken}
         />
 
@@ -1152,14 +1201,15 @@ export default function App() {
           combatLogs={combatLogs}
         />
 
-        {/* NATO CHAT TOGGLE BUTTON */}
+        {/* TACTICAL CHAT (web only; disabled in the Play build) */}
+        {!nativeApp && (<>
         <button
           onClick={() => {
             setChatOpen((prev) => !prev);
             soundEngine.playRadioClick();
           }}
           className="fixed left-3 sm:left-4 top-[240px] z-30 w-11 h-11 sm:w-12 sm:h-11 rounded-xl bg-slate-950/80 border border-cyan-500/40 hover:border-cyan-400 text-cyan-400 hover:bg-slate-900/90 shadow-[0_0_15px_rgba(6,182,212,0.15)] backdrop-blur-md flex items-center justify-center cursor-pointer transition-all active:scale-95 pointer-events-auto"
-          title="Open NATO Tactical Trans-Comms Chat"
+          title="Open Tactical Trans-Comms Chat"
         >
           <div className="relative">
             <Radio className="w-5.5 h-5.5 animate-pulse" />
@@ -1175,7 +1225,7 @@ export default function App() {
               <div className="flex items-center gap-1.5">
                 <Radio className="w-4.5 h-4.5 text-cyan-400 animate-pulse" />
                 <span className="text-[11px] font-black tracking-widest text-cyan-300 font-mono uppercase">
-                  NATO JOINT-OPS TRANS-COMMS
+                  JOINT-OPS TRANS-COMMS
                 </span>
               </div>
               <button
@@ -1229,6 +1279,7 @@ export default function App() {
           </div>
         )}
 
+        </>)}
         {/* ON-SCREEN VIRTUAL JOYSTICK (BOTTOM-LEFT) & ACTION BUTTONS (BOTTOM-RIGHT) */}
         <VirtualJoystick
           onMove={setJoystickVector}
@@ -1241,6 +1292,37 @@ export default function App() {
           isFlightMode={isFlightMode}
         />
       </main>
+
+      {paused && !vehicleDestroyed && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="paused-title">
+          <div className="w-[min(92vw,360px)] rounded-2xl border border-slate-700 bg-slate-950/95 p-6 text-center font-mono">
+            <h2 id="paused-title" className="text-2xl font-black text-white">PAUSED</h2>
+            <div className="mt-5 flex flex-col gap-2">
+              <button onClick={() => setPaused(false)} autoFocus className="w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-black uppercase tracking-wider text-slate-950 hover:bg-amber-400 cursor-pointer">Resume</button>
+              <button onClick={() => setHowToOpen(true)} className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-amber-400 cursor-pointer">How to Play</button>
+              <button onClick={() => { setPaused(false); setInGame(false); }} className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-amber-400 cursor-pointer">Back to Title</button>
+            </div>
+            <p className="mt-3 text-[10px] text-slate-500">Progress is saved on this device.</p>
+          </div>
+        </div>
+      )}
+
+      {victoryOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="victory-title" data-testid="theater-victory">
+          <div className="w-[min(92vw,380px)] rounded-2xl border border-emerald-600/60 bg-slate-950/95 p-6 text-center font-mono shadow-2xl">
+            <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-emerald-400">Theater pacified</div>
+            <h2 id="victory-title" className="mt-2 text-2xl font-black text-white">VICTORY</h2>
+            <p className="mt-3 text-xs leading-relaxed text-slate-300">{activeTheater.name} is 100% neutralized. Victory bonus of ${Math.round(activeTheater.totalCityValue * 0.1).toLocaleString()} added to your War Chest.</p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button onClick={() => { setVictoryOpen(false); setTheaterModalOpen(true); }} autoFocus className="w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-black uppercase tracking-wider text-slate-950 hover:bg-emerald-400 cursor-pointer">Choose Next Theater</button>
+              <button onClick={() => { victoryAwardedRef.current = ''; setVictoryOpen(false); setTargets(generateTheaterTargets(activeTheater)); }} className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-emerald-400 cursor-pointer">New Sortie Here</button>
+              <button onClick={() => { setVictoryOpen(false); setInGame(false); }} className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-emerald-400 cursor-pointer">Back to Title</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <HowToPlayModal isOpen={howToOpen} onClose={closeHowTo} />
 
       {/* MODALS */}
       <HangarUpgradesModal

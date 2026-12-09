@@ -30,6 +30,7 @@ import {
   LeaderboardItem
 } from '../firebase/firestoreService';
 import { onAuthStateChanged, User } from 'firebase/auth';
+import { isNativeApp } from '../utils/platform';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -59,7 +60,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [leaderboardList, setLeaderboardList] = useState<LeaderboardItem[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState<boolean>(false);
 
+  const nativeApp = isNativeApp();
   useEffect(() => {
+    if (nativeApp) return;
     const unsub = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
     });
@@ -67,6 +70,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, []);
 
   useEffect(() => {
+    if (nativeApp) return;
     if (activeTab === 'leaderboard') {
       setLoadingLeaderboard(true);
       fetchGlobalLeaderboard()
@@ -132,7 +136,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Tactical Command Settings
               </h2>
               <p className="text-[11px] text-slate-400">
-                Configure graphics, military telemetry, audio, Firebase Cloud Sync, and leaderboards
+                Configure graphics, telemetry and audio
               </p>
             </div>
           </div>
@@ -184,7 +188,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             <Crosshair className="w-4 h-4" /> Tactical HUD & Sensors
           </button>
-          <button
+          {!nativeApp && (<button
             onClick={() => setActiveTab('leaderboard')}
             className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'leaderboard'
@@ -193,8 +197,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Trophy className="w-4 h-4" /> Leaderboard
-          </button>
-          <button
+          </button>)}
+          {!nativeApp && (<button
             onClick={() => setActiveTab('social')}
             className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'social'
@@ -202,8 +206,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Cloud className="w-4 h-4" /> Firebase Cloud Sync
-          </button>
+            <Cloud className="w-4 h-4" /> Cloud Sync
+          </button>)}
           <button
             onClick={() => setActiveTab('compliance')}
             className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
@@ -382,7 +386,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800 flex items-center justify-between">
                   <div>
                     <div className="text-xs font-tactical font-bold text-slate-200">Tactical Radio Chatter</div>
-                    <div className="text-[10px] text-slate-400">USAF pilot confirmations & radio clicks</div>
+                    <div className="text-[10px] text-slate-400">Pilot confirmations & radio clicks</div>
                   </div>
                   <input
                     type="checkbox"
@@ -404,7 +408,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Crosshair className="w-4 h-4 text-sky-400" /> MIL-SPEC TACTICAL SENSOR SUITE
                   </h4>
                   <p className="text-[11px] text-slate-400">
-                    Real-time Pentagon telemetry, damage tracking, and target diagnostics
+                    Real-time command telemetry, damage tracking, and target diagnostics
                   </p>
                 </div>
               </div>
@@ -414,7 +418,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800 flex items-center justify-between">
                   <div>
                     <div className="text-xs font-tactical font-bold text-amber-300 flex items-center gap-1.5">
-                      <Car className="w-3.5 h-3.5" /> Follow-Cam Lock to Military Jeep
+                      <Car className="w-3.5 h-3.5" /> Follow-Cam Lock to Vehicle
                     </div>
                     <div className="text-[10px] text-slate-400">Camera tracks behind the player vehicle</div>
                   </div>
@@ -513,7 +517,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {/* FPS Counter */}
                 <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800 flex items-center justify-between">
                   <div>
-                    <div className="text-xs font-tactical font-bold text-slate-200">NORAD FPS Monitor</div>
+                    <div className="text-xs font-tactical font-bold text-slate-200">FPS Monitor</div>
                     <div className="text-[10px] text-slate-400">Display live frame rate counter in corner</div>
                   </div>
                   <input
@@ -695,10 +699,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="space-y-4 text-xs text-slate-400 font-mono">
               <div className="p-3 rounded-xl bg-slate-950/50 border border-slate-800">
                 <div className="font-bold text-slate-200 mb-1">USA Commander: Tactical Strike 3D</div>
-                <div>Military tactical simulation built with Three.js WebGL and Firebase Authentication.</div>
+                <div>Fictional tactical action game. The Iron Legion, its theaters and the Thunder Bomb are invented; no real military unit or agency endorses this game.</div>
                 <div className="mt-2 text-[10px] text-slate-500">
-                  Fully portable for GitHub repository export and Base44 web imports.
+                  Android version: progress is stored only on this device. No account, ads, purchases, chat or analytics. Reset progress in Settings to erase the local save.
                 </div>
+              </div>
+              <div className="p-4 rounded-xl bg-rose-950/20 border border-rose-900/30 flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-tactical font-bold text-rose-300">Reset Campaign Progress</div>
+                  <div className="text-[11px] text-slate-400">Erase the local save on this device and start over.</div>
+                </div>
+                {resetConfirmOpen ? (
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setResetConfirmOpen(false)} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono cursor-pointer">Cancel</button>
+                    <button onClick={() => { onResetProgress(); setResetConfirmOpen(false); showNotification('Campaign reset.'); }} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-mono font-bold cursor-pointer">Confirm Reset</button>
+                  </div>
+                ) : (
+                  <button onClick={() => setResetConfirmOpen(true)} className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-700 text-rose-300 text-xs font-tactical font-bold cursor-pointer">Reset Data</button>
+                )}
               </div>
             </div>
           )}

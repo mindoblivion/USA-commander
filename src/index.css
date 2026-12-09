@@ -249,3 +249,12 @@
 .animate-bobble {
   animation: bobbleHead 2s infinite ease-in-out;
 }
+
+/* Accessibility: honor reduced-motion for UI animation (3D scene unaffected). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

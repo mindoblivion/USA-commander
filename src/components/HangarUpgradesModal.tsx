@@ -22,7 +22,6 @@ import {
 import { StrikeAsset, VehicleCatalogItem, VehicleModelType, VehicleUpgradeState, BlueprintItem } from '../types/game';
 import { VEHICLE_CATALOG_ITEMS } from '../data/gameDefaults';
 import { soundEngine } from '../audio/soundEngine';
-import b2BomberImg from '../assets/images/airstrike_b2_stealth_1790988325986.jpg';
 
 interface HangarUpgradesModalProps {
   isOpen: boolean;
@@ -93,10 +92,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
       costs: [15000, 45000, 110000, 260000, 600000],
       levels: [
         'None (Unarmed Chassis)',
-        '.50 Caliber Browning M2 (Single Heavy Barrel)',
+        '.50 Caliber M2 (Single Heavy Barrel)',
         'Twin .50 Caliber Dual Mount (High Rate of Fire)',
         '20mm M61 Vulcan Rotary Cannon (Rapid Shredder)',
-        '30mm Bushmaster Autocannon (Explosive Rounds)',
+        '30mm autocannon Autocannon (Explosive Rounds)',
         'Dual High-Energy Laser Autocannon (Instant Vaporization)'
       ],
       desc: 'Heavy mounted turret that targets nearby hostile outposts, structures, and sentinels while you drive.'
@@ -126,10 +125,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
       costs: [14000, 38000, 95000, 220000, 520000],
       levels: [
         'Standard Steel Roll Cage',
-        'Kevlar Composite Blast Panels (+35% Durability)',
+        'Aramid Composite Blast Panels (+35% Durability)',
         'Chobham Armor Steel Skirts (+80% Durability)',
         'Explosive Reactive Armor Tiles (+150% Durability)',
-        'Depleted Uranium Nano-Matrix (+250% Durability)'
+        'Tungsten Nano-Matrix (+250% Durability)'
       ],
       desc: 'Reinforces vehicle hull to absorb extreme crashes and increase overall kinetic crushing mass.'
     },
@@ -165,7 +164,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                 <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-950 border border-red-600/50 text-red-400 uppercase tracking-widest">
                   TOP SECRET // TS-SCI
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">PENTAGON BLACK BUDGET CATALOG</span>
+                <span className="text-[10px] font-mono text-slate-400">COMMAND BLACK BUDGET CATALOG</span>
               </div>
               <h2 className="text-base sm:text-lg font-display font-black uppercase tracking-wider text-slate-100">
                 Black-Ops Vehicles & Strategic Armory
@@ -200,7 +199,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Car className="w-4 h-4" /> 1. Combat Vehicles (Jeep, Tank, Helicopter, Jet)
+            <Car className="w-4 h-4" /> 1. Combat Vehicles (4x4, Tank, Helicopter, Jet)
           </button>
           <button
             onClick={() => {
@@ -226,7 +225,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Plane className="w-4 h-4" /> 3. USAF Aerial & Strategic Bombers
+            <Plane className="w-4 h-4" /> 3. Aerial & Strategic Bombers
           </button>
           <button
             onClick={() => {
@@ -239,7 +238,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                 : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Cpu className="w-4 h-4" /> 4. Pentagon Blueprint Crafting Lab
+            <Cpu className="w-4 h-4" /> 4. Blueprint Crafting Lab
           </button>
           <button
             onClick={() => {
@@ -595,7 +594,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: PENTAGON BLUEPRINT CRAFTING LAB */}
+          {/* TAB 4: BLUEPRINT CRAFTING LAB */}
           {activeTab === 'blueprints' && (
             <div className="space-y-4">
               <div className="bg-sky-950/40 border border-sky-500/30 p-4 rounded-xl flex items-center justify-between">
@@ -729,10 +728,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                       <span className="text-[10px] font-mono text-slate-500">CAL-01</span>
                     </div>
                     <h4 className="text-sm font-tactical font-black text-slate-100 uppercase mb-2">
-                      Napalm Combustive Core (Residual Fire Pools)
+                      Incendiary Core (Residual Fire Pools)
                     </h4>
                     <p className="text-xs text-slate-400 leading-relaxed mb-6 font-sans">
-                      Equips your GBU-43/B, MOAB, and kinetic strikes with high-density napalm cores. Detonations leave glowing, residual fire pools on the battlefield for 8 seconds, melting and incinerating any armored convoy or SAM site caught in the area!
+                      Equips your GB-43, Colossus Bomb, and kinetic strikes with high-density incendiary cores. Detonations leave glowing, residual fire pools on the battlefield for 8 seconds, melting and incinerating any armored convoy or SAM site caught in the area!
                     </p>
                   </div>
                   
@@ -764,10 +763,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                       <span className="text-[10px] font-mono text-slate-500">CAL-02</span>
                     </div>
                     <h4 className="text-sm font-tactical font-black text-slate-100 uppercase mb-2">
-                      Depleted Uranium Armor-Piercing Rounds
+                      Armor-Piercing Rounds
                     </h4>
                     <p className="text-xs text-slate-400 leading-relaxed mb-6 font-sans">
-                      Modifies your .50 Caliber Browning, Vulcan Cannon, and Heavy Autocannon shells with depleted uranium composites. Increases armor penetration by 3x, dealing devastating instant puncture damage to bunkers, refineries, and tanks.
+                      Modifies your .50 Caliber, Vulcan Cannon, and Heavy Autocannon shells with hardened composites. Increases armor penetration by 3x, dealing devastating instant puncture damage to bunkers, refineries, and tanks.
                     </p>
                   </div>
                   
@@ -791,7 +790,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
 
         {/* Footer info */}
         <div className="px-5 py-3 border-t border-slate-800 bg-slate-900/60 flex items-center justify-between text-xs font-mono text-slate-400">
-          <span>CLASSIFICATION: TOP SECRET // DARPA STRATEGIC DEVELOPMENT</span>
+          <span>FICTIONAL COMMAND // STRATEGIC DEVELOPMENT</span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-tactical font-bold cursor-pointer"

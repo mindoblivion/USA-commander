@@ -36,7 +36,7 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
                 Global Combat Theaters & Strategic Targets
               </h2>
               <p className="text-xs text-slate-400">
-                NORAD satellite network · Select an active operational strike zone
+                Command satellite network · Select an active operational strike zone
               </p>
             </div>
           </div>
@@ -61,7 +61,7 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
           <div className="absolute inset-0 p-5 flex flex-col justify-center">
             <div className="text-[10px] font-mono text-sky-400 uppercase tracking-widest flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>KEYHOLE-11 Reconnaissance Feed Active</span>
+              <span>SKYEYE-3 Reconnaissance Feed Active</span>
             </div>
             <h3 className="text-lg font-display font-black text-white tracking-wide mt-0.5">
               THEATER DEPLOYMENT CONSOLE
@@ -106,7 +106,7 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
                         className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
                           th.threatLevel === 'CRITICAL'
                             ? 'text-red-400 bg-red-950/60 border-red-500/40'
-                            : th.threatLevel === 'DEFCON 1'
+                            : th.threatLevel === 'ALERT 1'
                             ? 'text-amber-400 bg-amber-950/60 border-amber-500/40'
                             : 'text-sky-400 bg-sky-950/60 border-sky-500/40'
                         }`}

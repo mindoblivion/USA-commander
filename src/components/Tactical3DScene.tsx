@@ -19,6 +19,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { Shield, Zap, Car, Eye, Compass, Gauge, Flame, Crosshair, CloudRain, Radio } from 'lucide-react';
 import { db, auth } from '../firebase/config';
 import { setDoc, doc, onSnapshot, deleteDoc, collection } from 'firebase/firestore';
+import { isNativeApp } from '../utils/platform';
 
 interface Tactical3DSceneProps {
   theater: CombatTheater;
@@ -360,18 +361,19 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
 
         loadedJeepModelRef.current = centeredGroup;
         setIsJeepLoaded(true);
-        onAddCombatLog(`📦 Custom Desert Jeep GLB Auto-Scaled (Scale: ${targetScale.toFixed(2)}x) & Rendered Successfully!`);
+        onAddCombatLog(`📦 Desert 4x4 model loaded (Scale: ${targetScale.toFixed(2)}x) & Rendered Successfully!`);
       },
       undefined,
       (err: any) => {
         console.error('Error loading custom desert jeep GLB model:', err);
-        onAddCombatLog(`⚠️ GLB Loader Info: Falling back to procedural high-detail Jeep. Error: ${err?.message || 'Unsupported asset compression format'}`);
+        onAddCombatLog(`⚠️ GLB Loader Info: Falling back to procedural vehicle. Error: ${err?.message || 'Unsupported asset compression format'}`);
       }
     );
   }, [onAddCombatLog]);
 
   // 1. Joint-Ops Co-op Presence: Periodic position transmission to Firestore
   useEffect(() => {
+    if (isNativeApp()) return; // Play build: no presence sharing
     let interval: any;
     
     const transmitPresence = () => {
@@ -412,6 +414,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
 
   // 2. Joint-Ops Co-op: Real-time listener for other active players
   useEffect(() => {
+    if (isNativeApp()) return;
     const unsub = onSnapshot(collection(db, 'active_sessions'), (snap) => {
       const activePlayers: any[] = [];
       const user = auth.currentUser;
@@ -1892,7 +1895,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       chopper.add(rotorGroup);
       vehicleRotorRef.current = rotorGroup;
 
-      // Stub Wings with Hellfire Missiles
+      // Stub Wings with Starfire Missiles
       [-1.6, 1.6].forEach((wx) => {
         const wing = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.8), gunshipMat);
         wing.position.set(wx, 1.5, 0.4);
@@ -1919,7 +1922,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return chopper;
 
     } else if (vType === 'a10_jet') {
-      // 5. A-10 WARTHOG CLOSE AIR SUPPORT JET
+      // 5. A-10 THUNDERHOG CLOSE AIR SUPPORT JET
       const jet = new THREE.Group();
       const grayMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.55 });
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
@@ -1954,7 +1957,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return jet;
 
     } else if (vType === 'b2_bomber') {
-      // 6. B-2 SPIRIT STEALTH STRATEGIC BOMBER
+      // 6. SB-2 PHANTOMWING STRATEGIC BOMBER
       const b2 = new THREE.Group();
       const stealthMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.3, metalness: 0.7 });
 
@@ -1988,7 +1991,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return b2;
 
     } else if (vType === 'ac130') {
-      // 7. AC-130 GHOSTRIDER GUNSHIP
+      // 7. AG-130 GHOSTRIDER GUNSHIP
       const gunship = new THREE.Group();
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 });
       const cannonMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.8 });
@@ -2025,7 +2028,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return gunship;
 
     } else if (vType === 'sr72_orbital') {
-      // 8. SR-72 DARKSTAR HYPERSONIC STRIKER
+      // 8. SR-72 NIGHTDART HYPERSONIC STRIKER
       const darkstar = new THREE.Group();
       const matteBlack = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.2, metalness: 0.85 });
       const plasmaGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -3257,15 +3260,15 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
 
   const getVehicleName = (id: string) => {
     switch (id) {
-      case 'tank': return 'M1A2 ABRAMS TANK';
-      case 'humvee': return 'HUMVEE M1151';
+      case 'tank': return 'MB-2 BASTION TANK';
+      case 'humvee': return 'ARMORED TECHNICAL M1151';
       case 'stryker': return 'STRYKER 8x8 MGS';
-      case 'helicopter': return 'AH-64 APACHE GUNSHIP';
-      case 'a10_jet': return 'A-10 WARTHOG JET';
-      case 'b2_bomber': return 'B-2 SPIRIT STEALTH';
-      case 'ac130': return 'AC-130 GHOSTRIDER';
-      case 'sr72_orbital': return 'SR-72 DARKSTAR';
-      default: return 'WILLYS TACTICAL JEEP';
+      case 'helicopter': return 'AH-64D WARHAWK GUNSHIP';
+      case 'a10_jet': return 'A-10 THUNDERHOG JET';
+      case 'b2_bomber': return 'SB-2 PHANTOMWING';
+      case 'ac130': return 'AG-130 GHOSTRIDER';
+      case 'sr72_orbital': return 'SR-72 NIGHTDART';
+      default: return 'TACTICAL STRIKE 4x4';
     }
   };
 
@@ -3305,7 +3308,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
         <div className="absolute inset-0 pointer-events-none border-[16px] border-sky-950/90 grayscale invert contrast-150 brightness-110 mix-blend-difference">
           <div className="absolute top-4 left-1/2 -translate-x-1/2 font-mono text-[10px] font-bold text-sky-300 bg-slate-950/90 px-3 py-1 rounded-full border border-sky-400/60 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-            AC-130 FLIR INFRARED THERMAL TARGETING :: HEAT SIGNATURES
+            AG-130 FLIR INFRARED THERMAL TARGETING :: HEAT SIGNATURES
           </div>
         </div>
       )}
