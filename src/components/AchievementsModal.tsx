@@ -31,7 +31,7 @@ export const ACHIEVEMENTS_LIST: AchievementDefinition[] = [
   {
     id: 'thunder_pioneer',
     title: 'Thunder Pioneer',
-    description: 'Successfully construct and deploy a GBU-43/B MOAB or Thunder Bomb.',
+    description: 'Successfully construct and deploy a GB-43 Colossus Bomb or Thunder Bomb.',
     medalIcon: '⚡',
     requirementDescription: 'Detonate a heavy reactor-forge thunder-charge asset',
     category: 'SPECIAL OPERATIONS'
@@ -80,7 +80,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   let militaryRank = 'Second Lieutenant';
   let rankColor = 'text-slate-400 border-slate-700 bg-slate-900/30';
   if (unlockedCount >= 6) {
-    militaryRank = 'General of the Air Force (5-Star)';
+    militaryRank = 'Five-Star Commander (Fictional Rank)';
     rankColor = 'text-red-400 border-red-500/50 bg-red-950/20 shadow-[0_0_15px_rgba(239,68,68,0.2)] animate-pulse';
   } else if (unlockedCount >= 4) {
     militaryRank = 'Colonel (Classified Ops)';
@@ -105,7 +105,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                 Commander Achievements & Honors
               </h2>
               <p className="text-xs text-slate-400">
-                Joint Chiefs of Staff · Official Military Medal Record
+                Fictional Commander Medal Record
               </p>
             </div>
           </div>
@@ -242,7 +242,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
         {/* Footer */}
         <div className="px-6 py-4 border-t border-slate-800 bg-slate-900/60 flex items-center justify-between shrink-0">
           <div className="text-[10px] font-mono text-slate-400">
-            Medal record is securely encrypted and backed up to Firebase cloud server.
+            Medal record is stored on this device in the Android version.
           </div>
           <button
             onClick={onClose}
