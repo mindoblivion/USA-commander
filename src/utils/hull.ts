@@ -1,6 +1,6 @@
 import type { VehicleCatalogItem, VehicleUpgradeState } from '../types/game';
 
-/** Durability multiplier per Chobham armor level (matches the Hangar copy: +35/+80/+150/+250%). */
+/** Durability multiplier per composite armor level (matches the Hangar copy: +35/+80/+150/+250%). */
 export const ARMOR_LEVEL_MULTIPLIER = [1, 1.35, 1.8, 2.5, 3.5] as const;
 
 /** Seconds without taking fire before field repairs start. */
