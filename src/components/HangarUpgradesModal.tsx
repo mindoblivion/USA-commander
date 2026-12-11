@@ -22,6 +22,7 @@ import {
 import { StrikeAsset, VehicleCatalogItem, VehicleModelType, VehicleUpgradeState, BlueprintItem } from '../types/game';
 import { VEHICLE_CATALOG_ITEMS } from '../data/gameDefaults';
 import { soundEngine } from '../audio/soundEngine';
+import { useModalA11y, backdropClose } from './useModalA11y';
 
 interface HangarUpgradesModalProps {
   isOpen: boolean;
@@ -39,6 +40,8 @@ interface HangarUpgradesModalProps {
   onUpgradeVehiclePart: (part: 'ramPlow' | 'turretGun' | 'engine' | 'armor' | 'nitro', cost: number) => void;
   calibrations?: { napalmPools: boolean; depletedUranium: boolean };
   onToggleCalibration?: (key: 'napalmPools' | 'depletedUranium', cost: number) => void;
+  selectedAssetId?: string;
+  onSelectAsset?: (assetId: string) => void;
 }
 
 type CatalogTab = 'vehicles' | 'mods' | 'airstrikes' | 'blueprints' | 'calibrations';
@@ -58,9 +61,12 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
   onUnlockVehicle,
   onUpgradeVehiclePart,
   calibrations = { napalmPools: false, depletedUranium: false },
-  onToggleCalibration
+  onToggleCalibration,
+  selectedAssetId,
+  onSelectAsset
 }) => {
   const [activeTab, setActiveTab] = useState<CatalogTab>('vehicles');
+  const dialogRef = useModalA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -79,9 +85,9 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
         'V-Wedge Bulldozer Plow (+120% Ram DMG, Smashes Fences)',
         'Reinforced Highway Interceptor Ram (+200% Ram DMG)',
         'Heavy Concrete Breaker Ram (+320% Ram DMG, Crushes Cars)',
-        'Titanium Kinetic Obliterator Blade (+500% Ram DMG, Demolishes Houses)'
+        'Titanium Kinetic Obliterator Blade (+500% Ram DMG, Demolishes Strongpoints)'
       ],
-      desc: 'Heavy frontal steel wedge designed to smash directly into residential houses, fences, and parked cars without slowing down.'
+      desc: 'Heavy frontal steel wedge designed to smash directly into Legion strongpoints, fences, and parked motor-pool vehicles without slowing down.'
     },
     {
       id: 'turretGun' as const,
@@ -92,9 +98,9 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
       costs: [15000, 45000, 110000, 260000, 600000],
       levels: [
         'None (Unarmed Chassis)',
-        '.50 Caliber M2 (Single Heavy Barrel)',
+        '.50 Caliber Heavy Barrel (Single)',
         'Twin .50 Caliber Dual Mount (High Rate of Fire)',
-        '20mm M61 Vulcan Rotary Cannon (Rapid Shredder)',
+        '20mm Rotary Cannon (Rapid Shredder)',
         '30mm autocannon Autocannon (Explosive Rounds)',
         'Dual High-Energy Laser Autocannon (Instant Vaporization)'
       ],
@@ -112,13 +118,14 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
         'Twin-Turbo V8 Upgrade (68 km/h)',
         'High-Output Supercharger (82 km/h)',
         'Gas Turbine Hybrid Core (98 km/h)',
-        'Experimental Drag Turbine (115 km/h)'
+        'Experimental Drag Turbine (115 km/h)',
+        'Rocket-Assisted Turbine (130 km/h)'
       ],
       desc: 'Maximizes acceleration and top velocity to deliver colossal kinetic energy on impact with structures.'
     },
     {
       id: 'armor' as const,
-      name: 'Chobham Heavy Armored Plating',
+      name: 'Composite Heavy Armored Plating',
       icon: Shield,
       currentLevel: vehicleUpgrades.armorLevel,
       maxLevel: 5,
@@ -126,7 +133,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
       levels: [
         'Standard Steel Roll Cage',
         'Aramid Composite Blast Panels (+35% Durability)',
-        'Chobham Armor Steel Skirts (+80% Durability)',
+        'Composite Armor Steel Skirts (+80% Durability)',
         'Explosive Reactive Armor Tiles (+150% Durability)',
         'Tungsten Nano-Matrix (+250% Durability)'
       ],
@@ -151,35 +158,36 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md">
-      <div className="relative w-full max-w-5xl max-h-[92vh] bg-slate-950 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md" onClick={backdropClose(onClose)}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="hangar-title" className="relative w-full max-w-5xl max-h-[94dvh] bg-slate-950 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none animate-in fade-in zoom-in-95 duration-200">
         {/* Top Secret Classified Header */}
-        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
+        <div className="px-3 sm:px-5 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900/80 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
               <Zap className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="hidden sm:flex items-center gap-2">
                 <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-950 border border-red-600/50 text-red-400 uppercase tracking-widest">
                   TOP SECRET // TS-SCI
                 </span>
                 <span className="text-[10px] font-mono text-slate-400">COMMAND BLACK BUDGET CATALOG</span>
               </div>
-              <h2 className="text-base sm:text-lg font-display font-black uppercase tracking-wider text-slate-100">
+              <h2 id="hangar-title" className="text-base sm:text-lg font-display font-black uppercase tracking-wider text-slate-100">
                 Black-Ops Vehicles & Strategic Armory
               </h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
             <div className="text-right">
               <div className="text-[10px] uppercase font-mono text-slate-400">War Chest Budget</div>
               <div className="text-lg font-mono font-bold text-emerald-400">${cash.toLocaleString()}</div>
             </div>
             <button
               onClick={onClose}
-              className="p-2 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
+              aria-label="Close hangar"
+              className="min-w-11 min-h-11 flex items-center justify-center hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -187,13 +195,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-1 px-5 pt-2.5 border-b border-slate-800 bg-slate-950/60 overflow-x-auto no-scrollbar">
+        <div role="tablist" aria-label="Hangar sections" className="flex items-center gap-1 px-3 sm:px-5 pt-2.5 border-b border-slate-800 bg-slate-950/60 overflow-x-auto no-scrollbar shrink-0">
           <button
-            onClick={() => {
-              soundEngine.playRadioClick();
-              setActiveTab('vehicles');
-            }}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            onClick={() => { soundEngine.playRadioClick(); setActiveTab('vehicles'); }}
+            role="tab" aria-selected={activeTab === 'vehicles'} className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'vehicles'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -202,11 +207,8 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
             <Car className="w-4 h-4" /> 1. Combat Vehicles (4x4, Tank, Helicopter, Jet)
           </button>
           <button
-            onClick={() => {
-              soundEngine.playRadioClick();
-              setActiveTab('mods');
-            }}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            onClick={() => { soundEngine.playRadioClick(); setActiveTab('mods'); }}
+            role="tab" aria-selected={activeTab === 'mods'} className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'mods'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -215,11 +217,8 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
             <Wrench className="w-4 h-4" /> 2. Vehicle Modifications (Plow, Guns, Armor)
           </button>
           <button
-            onClick={() => {
-              soundEngine.playRadioClick();
-              setActiveTab('airstrikes');
-            }}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            onClick={() => { soundEngine.playRadioClick(); setActiveTab('airstrikes'); }}
+            role="tab" aria-selected={activeTab === 'airstrikes'} className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'airstrikes'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -228,11 +227,8 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
             <Plane className="w-4 h-4" /> 3. Aerial & Strategic Bombers
           </button>
           <button
-            onClick={() => {
-              soundEngine.playRadioClick();
-              setActiveTab('blueprints');
-            }}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            onClick={() => { soundEngine.playRadioClick(); setActiveTab('blueprints'); }}
+            role="tab" aria-selected={activeTab === 'blueprints'} className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'blueprints'
                 ? 'border-sky-400 text-sky-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -241,11 +237,8 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
             <Cpu className="w-4 h-4" /> 4. Blueprint Crafting Lab
           </button>
           <button
-            onClick={() => {
-              soundEngine.playRadioClick();
-              setActiveTab('calibrations');
-            }}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            onClick={() => { soundEngine.playRadioClick(); setActiveTab('calibrations'); }}
+            role="tab" aria-selected={activeTab === 'calibrations'} className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'calibrations'
                 ? 'border-red-500 text-red-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -256,7 +249,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1">
+        <div className="p-3 sm:p-5 overflow-y-auto space-y-4 flex-1 min-h-0">
           {/* TAB 1: COMBAT VEHICLES */}
           {activeTab === 'vehicles' && (
             <div className="space-y-4">
@@ -310,15 +303,15 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                         {/* Specs Matrix */}
                         <div className="grid grid-cols-3 gap-2 bg-slate-950/60 p-2.5 rounded-lg border border-slate-800 text-center text-xs font-mono mb-3">
                           <div>
-                            <div className="text-[10px] text-slate-500 uppercase">Top Speed</div>
+                            <div className="text-[10px] text-slate-400 uppercase">Top Speed</div>
                             <div className="font-bold text-slate-200">{veh.topSpeed} km/h</div>
                           </div>
                           <div>
-                            <div className="text-[10px] text-slate-500 uppercase">Ramming Force</div>
+                            <div className="text-[10px] text-slate-400 uppercase">Ramming Force</div>
                             <div className="font-bold text-amber-400">{veh.ramPower} J</div>
                           </div>
                           <div>
-                            <div className="text-[10px] text-slate-500 uppercase">Armor Plate</div>
+                            <div className="text-[10px] text-slate-400 uppercase">Armor Plate</div>
                             <div className="font-bold text-emerald-400">{veh.armor} HP</div>
                           </div>
                         </div>
@@ -334,7 +327,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                         {isCurrent ? (
                           <button
                             disabled
-                            className="w-full py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-tactical font-bold text-xs"
+                            className="w-full min-h-11 py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-tactical font-bold text-xs"
                           >
                             CURRENTLY PILOTING IN THEATER
                           </button>
@@ -344,7 +337,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                               soundEngine.playRadioClick();
                               onSelectVehicle(veh.id);
                             }}
-                            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-tactical font-bold text-xs cursor-pointer transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)]"
+                            className="w-full min-h-11 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-tactical font-bold text-xs cursor-pointer transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)]"
                           >
                             DEPLOY THIS VEHICLE TO COMBAT
                           </button>
@@ -357,10 +350,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                               }
                             }}
                             disabled={!canAfford}
-                            className={`w-full py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                            className={`w-full min-h-11 py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                               canAfford
                                 ? 'bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.3)]'
-                                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                                : 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
                             }`}
                           >
                             <Lock className="w-3.5 h-3.5" />
@@ -429,7 +422,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                         <p className="text-xs text-slate-300 mb-2">{mod.desc}</p>
 
                         <div className="p-2 rounded bg-slate-950/70 border border-slate-800 text-[11px] font-mono text-slate-300 mb-3">
-                          <div className="text-[10px] text-slate-500 uppercase">Current Tier:</div>
+                          <div className="text-[10px] text-slate-400 uppercase">Current Tier:</div>
                           <div className="font-bold text-slate-100">{mod.levels[mod.currentLevel]}</div>
                           {!isMax && (
                             <div className="mt-1 text-emerald-400">
@@ -443,7 +436,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                         {isMax ? (
                           <button
                             disabled
-                            className="w-full py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-mono font-bold"
+                            className="w-full min-h-11 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-mono font-bold"
                           >
                             MAXIMUM LEVEL ACHIEVED
                           </button>
@@ -456,10 +449,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                               }
                             }}
                             disabled={!canAfford}
-                            className={`w-full py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                            className={`w-full min-h-11 py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                               canAfford
                                 ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-[0_0_15px_rgba(245,158,11,0.25)]'
-                                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                                : 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
                             }`}
                           >
                             <ArrowUpCircle className="w-4 h-4" />
@@ -533,26 +526,39 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
 
                         <div className="grid grid-cols-3 gap-2 bg-slate-950/60 p-2 rounded-lg border border-slate-800 text-center text-xs font-mono mb-3">
                           <div>
-                            <div className="text-[10px] text-slate-500 uppercase">Damage</div>
+                            <div className="text-[10px] text-slate-400 uppercase">Damage</div>
                             <div className="font-bold text-amber-400">{asset.damage.toLocaleString()}</div>
                           </div>
                           <div>
-                            <div className="text-[10px] text-slate-500 uppercase">Blast Radius</div>
+                            <div className="text-[10px] text-slate-400 uppercase">Blast Radius</div>
                             <div className="font-bold text-slate-200">{asset.radius}m</div>
                           </div>
                           <div>
-                            <div className="text-[10px] text-slate-500 uppercase">Cooldown</div>
+                            <div className="text-[10px] text-slate-400 uppercase">Cooldown</div>
                             <div className="font-bold text-sky-400">{asset.cooldownSeconds}s</div>
                           </div>
                         </div>
                       </div>
 
-                      <div>
+                      <div className="flex flex-col gap-2">
+                        {asset.unlocked && onSelectAsset && (
+                          <button
+                            onClick={() => { soundEngine.playRadioClick(); onSelectAsset(asset.id); }}
+                            aria-pressed={selectedAssetId === asset.id}
+                            className={`w-full min-h-11 py-2.5 rounded-xl font-tactical font-bold text-xs cursor-pointer transition-all ${
+                              selectedAssetId === asset.id
+                                ? 'bg-sky-500/25 border border-sky-400 text-sky-200'
+                                : 'bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100'
+                            }`}
+                          >
+                            {selectedAssetId === asset.id ? '✓ SELECTED STRIKE ASSET' : 'SELECT AS STRIKE ASSET'}
+                          </button>
+                        )}
                         {asset.unlocked ? (
                           isMaxLevel ? (
                             <button
                               disabled
-                              className="w-full py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-mono font-bold"
+                              className="w-full min-h-11 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-mono font-bold"
                             >
                               MAXIMUM LEVEL
                             </button>
@@ -560,10 +566,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                             <button
                               onClick={() => onUpgradeAsset(asset.id)}
                               disabled={!canAffordUpgrade}
-                              className={`w-full py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                              className={`w-full min-h-11 py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                                 canAffordUpgrade
                                   ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-[0_0_15px_rgba(245,158,11,0.3)]'
-                                  : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                                  : 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
                               }`}
                             >
                               <ArrowUpCircle className="w-4 h-4" />
@@ -574,10 +580,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                           <button
                             onClick={() => onUnlockAsset(asset.id)}
                             disabled={!canAffordUnlock}
-                            className={`w-full py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                            className={`w-full min-h-11 py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                               canAffordUnlock
                                 ? 'bg-emerald-600 hover:bg-emerald-500 text-slate-950 shadow-[0_0_15px_rgba(16,185,129,0.3)]'
-                                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                                : 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
                             }`}
                           >
                             <Lock className="w-3.5 h-3.5" />
@@ -607,7 +613,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                       Classified Intel Blueprint Assembly
                     </h3>
                     <p className="text-xs text-slate-400">
-                      Destroy target structures and collect glowing Intel Crates on the battlefield to gather prototype fragments.
+                      Destroy target structures and collect glowing Intel Crates on the battlefield to gather prototype fragments. Each crate grants exactly 1 fragment, assigned at random with equal chance among your unfinished blueprints. Fragments are earned in gameplay only — never sold.
                     </p>
                   </div>
                 </div>
@@ -668,7 +674,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                         {bp.crafted ? (
                           <button
                             disabled
-                            className="w-full py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-500/50 text-emerald-400 font-mono text-xs font-bold"
+                            className="w-full min-h-11 py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-500/50 text-emerald-400 font-mono text-xs font-bold"
                           >
                             PROTOTYPE DEPLOYED TO ARSENAL
                           </button>
@@ -676,10 +682,10 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                           <button
                             onClick={() => onCraftBlueprint && onCraftBlueprint(bp.id)}
                             disabled={!canCraft}
-                            className={`w-full py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                            className={`w-full min-h-11 py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                               canCraft
                                 ? 'bg-sky-400 hover:bg-sky-300 text-slate-950 shadow-[0_0_20px_rgba(56,189,248,0.5)]'
-                                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                                : 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
                             }`}
                           >
                             <Cpu className="w-4 h-4" />
@@ -725,7 +731,7 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-950 text-red-400 border border-red-800 font-bold uppercase">
                         INCENDIARY YIELD MOD
                       </span>
-                      <span className="text-[10px] font-mono text-slate-500">CAL-01</span>
+                      <span className="text-[10px] font-mono text-slate-400">CAL-01</span>
                     </div>
                     <h4 className="text-sm font-tactical font-black text-slate-100 uppercase mb-2">
                       Incendiary Core (Residual Fire Pools)
@@ -736,16 +742,16 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                   </div>
                   
                   <button
-                    onClick={() => onToggleCalibration && onToggleCalibration('napalmPools', calibrations.napalmPools ? 0 : 35000)}
-                    className={`w-full py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                    disabled={!calibrations.napalmPools && cash < 35000} aria-pressed={calibrations.napalmPools} onClick={() => onToggleCalibration && onToggleCalibration('napalmPools', calibrations.napalmPools ? 0 : 35000)}
+                    className={`w-full min-h-11 py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                       calibrations.napalmPools
                         ? 'bg-red-600 hover:bg-red-500 text-white shadow-[0_0_15px_rgba(220,38,38,0.4)]'
                         : cash >= 35000
                         ? 'bg-slate-800 hover:bg-slate-700 text-red-400 border border-red-500/30'
-                        : 'bg-slate-900 text-slate-600 border border-slate-800 cursor-not-allowed'
+                        : 'bg-slate-900 text-slate-400 border border-slate-800 cursor-not-allowed'
                     }`}
                   >
-                    {calibrations.napalmPools ? 'ACTIVE CALIBRATION' : 'CALIBRATE WEAPONS // $35,000'}
+                    {calibrations.napalmPools ? 'ACTIVE — DEACTIVATE (FREE; REACTIVATION $35,000)' : 'CALIBRATE WEAPONS // $35,000 WAR CHEST'}
                   </button>
                 </div>
 
@@ -760,27 +766,27 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800 font-bold uppercase">
                         AMMUNITION MOD
                       </span>
-                      <span className="text-[10px] font-mono text-slate-500">CAL-02</span>
+                      <span className="text-[10px] font-mono text-slate-400">CAL-02</span>
                     </div>
                     <h4 className="text-sm font-tactical font-black text-slate-100 uppercase mb-2">
                       Armor-Piercing Rounds
                     </h4>
                     <p className="text-xs text-slate-400 leading-relaxed mb-6 font-sans">
-                      Modifies your .50 Caliber, Vulcan Cannon, and Heavy Autocannon shells with hardened composites. Increases armor penetration by 3x, dealing devastating instant puncture damage to bunkers, refineries, and tanks.
+                      Modifies your .50 Caliber, Rotary Cannon, and Heavy Autocannon shells with hardened composites. Increases armor penetration by 3x, dealing devastating instant puncture damage to bunkers, refineries, and tanks.
                     </p>
                   </div>
                   
                   <button
-                    onClick={() => onToggleCalibration && onToggleCalibration('depletedUranium', calibrations.depletedUranium ? 0 : 45000)}
-                    className={`w-full py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                    disabled={!calibrations.depletedUranium && cash < 45000} aria-pressed={calibrations.depletedUranium} onClick={() => onToggleCalibration && onToggleCalibration('depletedUranium', calibrations.depletedUranium ? 0 : 45000)}
+                    className={`w-full min-h-11 py-2.5 rounded-xl font-tactical font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                       calibrations.depletedUranium
                         ? 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-[0_0_15px_rgba(6,182,212,0.4)]'
                         : cash >= 45000
                         ? 'bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-cyan-500/30'
-                        : 'bg-slate-900 text-slate-600 border border-slate-800 cursor-not-allowed'
+                        : 'bg-slate-900 text-slate-400 border border-slate-800 cursor-not-allowed'
                     }`}
                   >
-                    {calibrations.depletedUranium ? 'ACTIVE CALIBRATION' : 'CALIBRATE AMMUNITION // $45,000'}
+                    {calibrations.depletedUranium ? 'ACTIVE — DEACTIVATE (FREE; REACTIVATION $45,000)' : 'CALIBRATE AMMUNITION // $45,000 WAR CHEST'}
                   </button>
                 </div>
               </div>
@@ -789,11 +795,11 @@ export const HangarUpgradesModal: React.FC<HangarUpgradesModalProps> = ({
         </div>
 
         {/* Footer info */}
-        <div className="px-5 py-3 border-t border-slate-800 bg-slate-900/60 flex items-center justify-between text-xs font-mono text-slate-400">
+        <div className="px-3 sm:px-5 py-3 border-t border-slate-800 bg-slate-900/60 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400 shrink-0">
           <span>FICTIONAL COMMAND // STRATEGIC DEVELOPMENT</span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-tactical font-bold cursor-pointer"
+            className="min-h-11 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-tactical font-bold cursor-pointer"
           >
             Return to War Room
           </button>

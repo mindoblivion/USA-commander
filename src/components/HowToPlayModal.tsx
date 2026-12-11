@@ -1,9 +1,11 @@
 import React from 'react';
+import { useModalA11y, backdropClose } from './useModalA11y';
 import { X, Crosshair, Truck, ShieldAlert, Trophy } from 'lucide-react';
 
 interface Props { isOpen: boolean; onClose: () => void; }
 
 export const HowToPlayModal: React.FC<Props> = ({ isOpen, onClose }) => {
+  const dialogRef = useModalA11y<HTMLDivElement>(isOpen, onClose);
   if (!isOpen) return null;
   const rows = [
     { icon: <Truck className="w-5 h-5 text-amber-400" />, title: 'Drive & ram',
@@ -16,11 +18,11 @@ export const HowToPlayModal: React.FC<Props> = ({ isOpen, onClose }) => {
       body: 'Destroy 100% of a theater to pacify it, claim the victory bonus, then deploy to the next theater. Complete Commander directives for extra bounties. Progress saves automatically on this device.' },
   ];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="howto-title">
-      <div className="w-full max-w-lg rounded-2xl border border-amber-500/40 bg-slate-900 shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-950/85 backdrop-blur-md" onClick={backdropClose(onClose)}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="howto-title" className="w-full max-w-lg rounded-2xl border border-amber-500/40 bg-slate-900 shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto outline-none">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
           <h2 id="howto-title" className="font-display font-black uppercase tracking-wide text-slate-100">How to Play</h2>
-          <button onClick={onClose} aria-label="Close how to play" className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label="Close how to play" className="min-w-11 min-h-11 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"><X className="w-5 h-5" /></button>
         </div>
         <div className="p-5 space-y-4">
           {rows.map((r) => (
@@ -32,7 +34,7 @@ export const HowToPlayModal: React.FC<Props> = ({ isOpen, onClose }) => {
               </div>
             </div>
           ))}
-          <p className="text-[11px] text-slate-500">Pause with Esc or P. Fictional conflict: the Iron Legion, its theaters and the Thunder Bomb are invented; no real unit or agency endorses this game.</p>
+          <p className="text-[11px] text-slate-400">Pause with Esc, P, or the pause button in the top bar. Fictional conflict: the Iron Legion, its theaters and the Thunder Bomb are invented; no real unit or agency endorses this game.</p>
           <button onClick={onClose} autoFocus className="w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-black uppercase tracking-wider text-slate-950 hover:bg-amber-400 cursor-pointer">Got it — deploy</button>
         </div>
       </div>

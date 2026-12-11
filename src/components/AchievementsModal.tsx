@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, Award, Shield, Trophy, CheckCircle, Lock, Calendar, Star } from 'lucide-react';
 import { CommanderAchievement } from '../firebase/firestoreService';
+import { useModalA11y, backdropClose } from './useModalA11y';
 
 interface AchievementDefinition {
   id: string;
@@ -73,6 +74,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   onClose,
   unlockedMedals = []
 }) => {
+  const dialogRef = useModalA11y<HTMLDivElement>(isOpen, onClose);
   if (!isOpen) return null;
 
   // Determine military rank based on achievements unlocked
@@ -91,17 +93,17 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md">
-      <div className="relative w-full max-w-4xl max-h-[90vh] bg-slate-950 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md" onClick={backdropClose(onClose)}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="achievements-title" className="relative w-full max-w-4xl max-h-[92dvh] bg-slate-950 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900/60 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
               <Trophy className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-tactical font-bold uppercase tracking-wider text-slate-100">
+              <h2 id="achievements-title" className="text-base sm:text-lg font-tactical font-bold uppercase tracking-wider text-slate-100">
                 Commander Achievements & Honors
               </h2>
               <p className="text-xs text-slate-400">
@@ -112,14 +114,15 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
+            aria-label="Close achievements"
+            className="min-w-11 min-h-11 flex items-center justify-center shrink-0 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Stats & Rank Card banner */}
-        <div className="p-5 border-b border-slate-800 bg-slate-900/30 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900/30 flex flex-col md:flex-row items-center justify-between gap-4 shrink-0 overflow-y-auto">
           <div className="flex items-center gap-4 w-full md:w-auto">
             <div className="w-12 h-12 rounded-full bg-slate-800 border-2 border-slate-700 flex items-center justify-center text-2xl">
               🇺🇸
@@ -152,7 +155,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
         </div>
 
         {/* Medals Grid list */}
-        <div className="p-6 overflow-y-auto max-h-[55vh] space-y-4">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {ACHIEVEMENTS_LIST.map((ach) => {
               const matchedMedal = unlockedMedals.find((m) => m.id === ach.id);
@@ -184,11 +187,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                       {isUnlocked ? ach.medalIcon : '🔒'}
                     </div>
                     {isUnlocked ? (
-                      <span className="text-[8px] font-mono font-bold text-amber-400 bg-amber-950/80 px-1 py-0.5 rounded border border-amber-500/30 uppercase mt-2 select-none shrink-0 tracking-wider">
+                      <span className="text-[10px] font-mono font-bold text-amber-400 bg-amber-950/80 px-1 py-0.5 rounded border border-amber-500/30 uppercase mt-2 select-none shrink-0 tracking-wider">
                         UNLOCKED
                       </span>
                     ) : (
-                      <span className="text-[8px] font-mono font-bold text-slate-500 bg-slate-900/80 px-1 py-0.5 rounded border border-slate-800 uppercase mt-2 select-none shrink-0 tracking-wider">
+                      <span className="text-[10px] font-mono font-bold text-slate-300 bg-slate-900/80 px-1 py-0.5 rounded border border-slate-800 uppercase mt-2 select-none shrink-0 tracking-wider">
                         CLASSIFIED
                       </span>
                     )}
@@ -220,16 +223,16 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                     <div className="mt-3 pt-2.5 border-t border-slate-850 flex items-center justify-between text-[10px] font-mono">
                       <div className="flex items-center gap-1.5 text-slate-400">
                         <Shield className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="truncate max-w-[180px]">{ach.requirementDescription}</span>
+                        <span className="truncate max-w-[130px] sm:max-w-[180px]">{ach.requirementDescription}</span>
                       </div>
                       
                       {isUnlocked ? (
                         <div className="flex items-center gap-1 text-slate-400 text-[9px] shrink-0 font-bold bg-slate-900/80 px-1.5 py-0.5 rounded">
-                          <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span>{new Date(matchedMedal.unlockedAt).toLocaleDateString()}</span>
                         </div>
                       ) : (
-                        <span className="text-slate-500 italic shrink-0">PENDING ACTION</span>
+                        <span className="text-slate-400 italic shrink-0">PENDING ACTION</span>
                       )}
                     </div>
                   </div>
@@ -240,13 +243,13 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-800 bg-slate-900/60 flex items-center justify-between shrink-0">
+        <div className="px-4 sm:px-6 py-3 border-t border-slate-800 bg-slate-900/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="text-[10px] font-mono text-slate-400">
             Medal record is stored on this device in the Android version.
           </div>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-tactical text-xs font-semibold cursor-pointer transition-colors"
+            className="min-h-11 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-tactical text-xs font-semibold cursor-pointer transition-colors"
           >
             DISMISS
           </button>

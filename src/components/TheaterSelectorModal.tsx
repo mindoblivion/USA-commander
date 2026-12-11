@@ -1,7 +1,8 @@
 import React from 'react';
 import { X, Globe, Shield, AlertTriangle, ArrowRight, Lock } from 'lucide-react';
 import { CombatTheater } from '../types/game';
-import satelliteReconImg from '../assets/images/tactical_satellite_recon_1790988336309.jpg';
+import satelliteReconImg from '../assets/images/tactical_satellite_recon_1790988336309.webp';
+import { useModalA11y, backdropClose } from './useModalA11y';
 
 interface TheaterSelectorModalProps {
   isOpen: boolean;
@@ -20,19 +21,20 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
   onSelectTheater,
   cash
 }) => {
+  const dialogRef = useModalA11y<HTMLDivElement>(isOpen, onClose);
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md">
-      <div className="relative w-full max-w-4xl max-h-[90vh] bg-slate-950 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md" onClick={backdropClose(onClose)}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="theater-title" className="relative w-full max-w-4xl max-h-[92dvh] bg-slate-950 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900/60 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400">
               <Globe className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-tactical font-bold uppercase tracking-wider text-slate-100">
+              <h2 id="theater-title" className="text-base sm:text-lg font-tactical font-bold uppercase tracking-wider text-slate-100">
                 Global Combat Theaters & Strategic Targets
               </h2>
               <p className="text-xs text-slate-400">
@@ -43,17 +45,18 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors"
+            aria-label="Close theater selector"
+            className="min-w-11 min-h-11 flex items-center justify-center shrink-0 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Recon Satellite Banner */}
-        <div className="relative h-28 w-full overflow-hidden border-b border-slate-800 shrink-0">
+        <div className="relative h-20 sm:h-28 w-full overflow-hidden border-b border-slate-800 shrink-0">
           <img
             src={satelliteReconImg}
-            alt="Tactical Satellite Reconnaissance"
+            alt="" aria-hidden="true"
             className="w-full h-full object-cover object-center"
             referrerPolicy="no-referrer"
           />
@@ -73,7 +76,7 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
         </div>
 
         {/* Theaters Grid */}
-        <div className="p-6 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 min-h-0">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {theaters.map((th) => {
               const isActive = th.id === activeTheaterId;
@@ -140,7 +143,7 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
                   {/* Action button */}
                   <div>
                     {isActive ? (
-                      <div className="w-full py-2 bg-sky-500/20 text-sky-300 text-xs font-mono font-bold text-center rounded-lg border border-sky-500/40 flex items-center justify-center gap-1.5">
+                      <div className="w-full min-h-11 py-2 bg-sky-500/20 text-sky-300 text-xs font-mono font-bold text-center rounded-lg border border-sky-500/40 flex items-center justify-center gap-1.5">
                         <Shield className="w-4 h-4 text-sky-400" /> ACTIVE THEATER COMMAND
                       </div>
                     ) : th.unlocked ? (
@@ -149,12 +152,12 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
                           onSelectTheater(th.id);
                           onClose();
                         }}
-                        className="w-full py-2 px-4 bg-sky-600 hover:bg-sky-500 text-white font-tactical font-bold text-xs rounded-lg shadow flex items-center justify-center gap-1.5 transition-all active:scale-98 cursor-pointer"
+                        className="w-full min-h-11 py-2 px-4 bg-sky-600 hover:bg-sky-500 text-white font-tactical font-bold text-xs rounded-lg shadow flex items-center justify-center gap-1.5 transition-all active:scale-98 cursor-pointer"
                       >
                         DEPLOY FLEET HERE <ArrowRight className="w-4 h-4" />
                       </button>
                     ) : isLocked ? (
-                      <div className="w-full py-2 bg-slate-800/40 text-slate-500 text-xs font-mono text-center rounded-lg flex items-center justify-center gap-1.5">
+                      <div className="w-full min-h-11 py-2 bg-slate-800/40 text-slate-400 text-xs font-mono text-center rounded-lg flex items-center justify-center gap-1.5">
                         <Lock className="w-4 h-4" /> REQUIRES ${th.unlockCashRequired.toLocaleString()} DESTRUCTION
                       </div>
                     ) : (
@@ -163,7 +166,7 @@ export const TheaterSelectorModal: React.FC<TheaterSelectorModalProps> = ({
                           onSelectTheater(th.id);
                           onClose();
                         }}
-                        className="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-tactical font-bold text-xs rounded-lg shadow flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                        className="w-full min-h-11 py-2 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-tactical font-bold text-xs rounded-lg shadow flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                       >
                         UNLOCK & DEPLOY (${th.unlockCashRequired.toLocaleString()})
                       </button>

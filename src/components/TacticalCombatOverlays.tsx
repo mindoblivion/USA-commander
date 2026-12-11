@@ -18,12 +18,12 @@ export const TacticalCombatOverlays: React.FC<TacticalCombatOverlaysProps> = ({
     <div className="absolute inset-0 pointer-events-none z-30 overflow-hidden">
       {/* Thunder Flash Overlay */}
       {thunderFlashActive && (
-        <div className="absolute inset-0 bg-white animate-thunder-flash pointer-events-none" />
+        <div aria-hidden="true" className="absolute inset-0 bg-white animate-thunder-flash pointer-events-none" />
       )}
 
       {/* Tactical Strike Impact Indicators */}
       {showStrikeIndicators && (
-        <div className="absolute inset-0 pointer-events-none">
+        <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
           {strikeIndicators.map((item) => (
             <div
               key={item.id}
@@ -46,7 +46,7 @@ export const TacticalCombatOverlays: React.FC<TacticalCombatOverlaysProps> = ({
       )}
 
       {/* Tactical Telemetry Live Log */}
-      <div className="absolute bottom-24 right-4 max-w-xs w-full hidden md:flex flex-col gap-1 bg-slate-950/80 backdrop-blur-md p-2.5 rounded-xl border border-slate-800 text-[10px] font-mono text-slate-300 shadow-xl">
+      <div aria-hidden="true" className="absolute bottom-24 right-4 max-w-xs w-full hidden md:flex flex-col gap-1 bg-slate-950/80 backdrop-blur-md p-2.5 rounded-xl border border-slate-800 text-[10px] font-mono text-slate-300 shadow-xl">
         <div className="text-[9px] uppercase font-bold text-slate-400 border-b border-slate-800/80 pb-1 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -57,7 +57,7 @@ export const TacticalCombatOverlays: React.FC<TacticalCombatOverlaysProps> = ({
         <div className="space-y-0.5 max-h-20 overflow-hidden flex flex-col justify-end">
           {combatLogs.slice(-4).map((log) => (
             <div key={log.id} className="truncate">
-              <span className="text-slate-500">[{log.time}]</span>{' '}
+              <span className="text-slate-400">[{log.time}]</span>{' '}
               <span className="text-slate-200">{log.text}</span>
             </div>
           ))}
