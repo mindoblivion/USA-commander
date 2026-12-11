@@ -34,9 +34,9 @@ Take direct orders from a fictional US Commander, patrol fictional combat theate
 - Complete targeted objectives (ramming specific targets, eliminating bunkers, crushing fuel grids) to claim cash bounties.
 
 ### 4. Strategic Strike Arsenal
-- **Air Support**: F-16 Falcon Strafe, F-35 Lightning Precision JDAM.
-- **Heavy Bombers**: AC-130 Spooky Gunship, B-2 Spirit Stealth Carpet Bomb.
-- **Strategic Ordnance**: GBU-43/B MOAB ("Mother of All Bombs"), "Rods from God" Kinetic Orbital Bombardment.
+- **Air Support**: VF-9 Falconet strafe, VF-35 Stormhawk precision strike (all designations fictional).
+- **Heavy Bombers**: AG-130 Specter gunship, SB-2 Phantomwing stealth carpet bomb.
+- **Strategic Ordnance**: GB-43 Colossus Bomb, "Rods from God" kinetic orbital bombardment.
 - **Thunder Bomb**: A fictional thunder-charge strike weapon with a blinding flash, deafening shockwave and colossal blast cloud. Saves from older versions are migrated automatically.
 
 ### 5. Tactical Telemetry
@@ -46,7 +46,7 @@ Take direct orders from a fictional US Commander, patrol fictional combat theate
 - Automated salvage drone recovery for debris scrap and intel blueprints.
 
 ### 6. Saves
-- Android (Google Play) build: fully offline, progress in on-device storage only. No account, ads, purchases, chat or analytics.
+- Android (Google Play) build: fully offline, progress in on-device storage only. No account, ads, purchases, chat or analytics. Privacy policy: https://mindoblivion.github.io/game-privacy/usa-commander/
 - Web build: optional Google sign-in for cloud save/leaderboard, with automatic `localStorage` fallback.
 
 ---

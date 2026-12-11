@@ -10,10 +10,13 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0a0f1d" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="preload" as="image" href="/art/title_key_art.webp" fetchpriority="high" />
     <!-- No remote fonts: the Android build must work fully offline with no third-party requests. System font stacks are defined in src/index.css. -->
   </head>
   <body class="bg-[#080c14] text-slate-100 overflow-hidden select-none font-sans">
     <div id="root"></div>
+    <noscript><p style="padding:2rem;font-family:sans-serif">USA Commander needs JavaScript enabled to play.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

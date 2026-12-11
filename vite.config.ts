@@ -31,6 +31,8 @@ export default defineConfig(({ mode }) => {
           // and the browser can fetch them in parallel.
           manualChunks(id: string) {
             if (!id.includes('node_modules')) return undefined;
+            // Dynamically imported (victory-only): keep in its own async chunk.
+            if (id.includes('/canvas-confetti/')) return undefined;
             if (id.includes('/three/')) return 'three';
             if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'firebase';
             if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) return 'react';
