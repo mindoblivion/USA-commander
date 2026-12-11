@@ -144,7 +144,9 @@ export async function saveCampaignToCloud(data: CloudSaveData): Promise<boolean>
 
     return true;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    // Do not throw: callers treat this as boolean-returning, and the throw
+    // turned offline/permission failures into unhandled rejections.
+    console.warn(`Cloud save failed for ${path} (local save is unaffected):`, error);
     return false;
   }
 }
@@ -161,7 +163,7 @@ export async function loadCampaignFromCloud(userId: string): Promise<CloudSaveDa
     }
     return null;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
+    console.warn(`Cloud load failed for ${path} (keeping local save):`, error);
     return null;
   }
 }
