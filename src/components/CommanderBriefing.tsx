@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Volume2, VolumeX, Award, ChevronUp, ChevronDown, CheckCircle2, AlertOctagon, Flame } from 'lucide-react';
+import { Volume2, VolumeX, Award, ChevronUp, ChevronDown, CheckCircle2, Flame } from 'lucide-react';
 import { CommanderDirective } from '../types/game';
 
-const COMMANDER_PORTRAIT = '/art/commander_portrait.jpg';
+const COMMANDER_PORTRAIT = '/art/commander_portrait.webp';
 
 interface CommanderBriefingProps {
   directive: CommanderDirective;
@@ -22,9 +22,8 @@ export const CommanderBriefing: React.FC<CommanderBriefingProps> = ({
   isUnderperforming = false
 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(true);
-  const [forcedAngry, setForcedAngry] = useState<boolean>(false);
 
-  const isAngry = isUnderperforming || forcedAngry || !!directive.failed;
+  const isAngry = isUnderperforming || !!directive.failed;
 
   const currentSpeech = isAngry
     ? (directive.angryQuote || "Total disaster! What are you doing?! You're under-performing, Commander! Step on the gas, crush those structures, or you are FIRED!")
@@ -49,23 +48,24 @@ export const CommanderBriefing: React.FC<CommanderBriefingProps> = ({
           ? 'border-red-500/30 bg-red-950/40'
           : 'border-amber-500/20 bg-amber-950/20'
       }`}>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className={`w-2.5 h-2.5 rounded-full animate-ping ${
             isAngry ? 'bg-red-500' : 'bg-emerald-400'
           }`} />
-          <span className={`text-[11px] font-tactical font-bold uppercase tracking-wider ${
+          <span className={`text-[11px] font-tactical font-bold uppercase tracking-wider truncate ${
             isAngry ? 'text-red-300 flex items-center gap-1' : 'text-amber-300'
           }`}>
             {isAngry && <Flame className="w-3 h-3 text-red-400" />}
-            {isAngry ? 'COMMANDER ENRAGED · MISSION REPRIMAND' : 'HQ Command Center · Direct Dispatch'}
+            {isAngry ? 'COMMANDER ENRAGED' : 'HQ Dispatch'}
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={() => onPlaySpeech(currentSpeech)}
+            aria-label="Listen to Commander order"
             title="Listen to Commander order"
-            className={`p-1 rounded transition-colors cursor-pointer ${
+            className={`min-w-11 min-h-11 flex items-center justify-center rounded transition-colors cursor-pointer ${
               isAngry ? 'hover:bg-red-500/20 text-red-300' : 'hover:bg-amber-500/20 text-amber-300'
             }`}
           >
@@ -73,14 +73,18 @@ export const CommanderBriefing: React.FC<CommanderBriefingProps> = ({
           </button>
           <button
             onClick={onToggleVoice}
+            aria-label={voiceEnabled ? 'Mute commander voiceover' : 'Enable commander voiceover'}
+            aria-pressed={voiceEnabled}
             title={voiceEnabled ? 'Mute commander voiceover' : 'Enable commander voiceover'}
-            className="p-1 hover:bg-slate-800 text-slate-400 hover:text-amber-300 rounded transition-colors cursor-pointer"
+            className="min-w-11 min-h-11 flex items-center justify-center hover:bg-slate-800 text-slate-400 hover:text-amber-300 rounded transition-colors cursor-pointer"
           >
             {voiceEnabled ? <Volume2 className="w-3.5 h-3.5 text-amber-400" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
           <button
             onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 hover:bg-slate-800 text-slate-400 hover:text-amber-300 rounded transition-colors ml-1 cursor-pointer"
+            aria-label={isExpanded ? 'Collapse commander briefing' : 'Expand commander briefing'}
+            aria-expanded={isExpanded}
+            className="min-w-11 min-h-11 flex items-center justify-center hover:bg-slate-800 text-slate-400 hover:text-amber-300 rounded transition-colors ml-1 cursor-pointer"
           >
             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
@@ -92,39 +96,25 @@ export const CommanderBriefing: React.FC<CommanderBriefingProps> = ({
         <div className="p-3 flex items-start gap-3">
           {/* Dynamic Commander Avatar */}
           <div className="relative shrink-0 group">
-            <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden shadow-2xl bg-slate-900 transition-all animate-bobble ${
+            <div className={`w-16 h-16 sm:w-28 sm:h-28 rounded-2xl overflow-hidden shadow-2xl bg-slate-900 transition-all animate-bobble ${
               isAngry
                 ? 'border-4 border-red-500 ring-4 ring-red-500/60 shadow-[0_0_35px_rgba(239,68,68,0.8)]'
                 : 'border-4 border-amber-400 shadow-[0_0_35px_rgba(245,158,11,0.6)]'
             }`}>
               <img
                 src={COMMANDER_PORTRAIT}
-                alt={isAngry ? "Enraged Commander" : "Faction Commander"}
+                alt="" aria-hidden="true"
                 className="w-full h-full object-cover object-top scale-110"
                 referrerPolicy="no-referrer"
               />
             </div>
 
-            <div className={`absolute -bottom-1 -right-1 font-bold text-[8px] font-mono px-1 rounded shadow ${
+            <div className={`absolute -bottom-1 -right-1 font-bold text-[10px] font-mono px-1 rounded shadow ${
               isAngry ? 'bg-red-600 text-white animate-bounce' : 'bg-amber-500 text-slate-950'
             }`}>
               {isAngry ? 'ENRAGED' : 'COMMANDER'}
             </div>
 
-            {/* Quick Toggle for testing angry state */}
-            <button
-              onClick={() => {
-                const next = !forcedAngry;
-                setForcedAngry(next);
-                if (next) {
-                  onPlaySpeech("Total disaster! What are you doing?! You're under-performing, Commander! Step on the gas, crush those structures, or you are FIRED!");
-                }
-              }}
-              className="absolute -top-1.5 -left-1.5 p-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 hover:text-red-400 text-[8px] opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
-              title="Toggle Commander Angry / Normal Reaction"
-            >
-              <AlertOctagon className="w-2.5 h-2.5" />
-            </button>
           </div>
 
           {/* Speech Bubble & Directive Objective */}
@@ -149,13 +139,13 @@ export const CommanderBriefing: React.FC<CommanderBriefingProps> = ({
               isAngry ? 'bg-black/60 border-red-500/40' : 'bg-slate-900/80 border-slate-800'
             }`}>
               <div className="flex items-center justify-between text-[11px] mb-1">
-                <span className="text-slate-300 text-[10px] truncate max-w-[170px]">{directive.targetDescription}</span>
+                <span className="text-slate-300 text-[11px] truncate max-w-[120px] sm:max-w-[170px]">{directive.targetDescription}</span>
                 <span className={`font-mono text-[10px] font-bold ${isAngry ? 'text-red-400' : 'text-amber-400'}`}>
                   {directive.currentAmount} / {directive.targetAmount}
                 </span>
               </div>
 
-              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div role="progressbar" aria-label="Directive progress" aria-valuemin={0} aria-valuemax={directive.targetAmount} aria-valuenow={Math.min(directive.currentAmount, directive.targetAmount)} className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
                 <div
                   className={`h-full transition-all duration-300 ${
                     isAngry
@@ -172,7 +162,7 @@ export const CommanderBriefing: React.FC<CommanderBriefingProps> = ({
               {directive.completed && !directive.claimed && (
                 <button
                   onClick={() => onClaimBonus(directive.id)}
-                  className="mt-2 w-full py-1.5 px-3 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+                  className="mt-2 w-full min-h-11 py-2 px-3 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
                 >
                   <Award className="w-3.5 h-3.5" />
                   Claim ${directive.cashBonus.toLocaleString()} Commander Bounty

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useModalA11y, backdropClose } from './useModalA11y';
 import {
   X,
   Sliders,
@@ -59,6 +60,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [leaderboardList, setLeaderboardList] = useState<LeaderboardItem[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState<boolean>(false);
+  const [leaderboardError, setLeaderboardError] = useState<boolean>(false);
+  const dialogRef = useModalA11y<HTMLDivElement>(isOpen, onClose);
+  const notifyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const nativeApp = isNativeApp();
   useEffect(() => {
@@ -73,10 +77,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (nativeApp) return;
     if (activeTab === 'leaderboard') {
       setLoadingLeaderboard(true);
+      setLeaderboardError(false);
       fetchGlobalLeaderboard()
         .then((items) => {
           setLeaderboardList(items);
         })
+        .catch(() => setLeaderboardError(true))
         .finally(() => setLoadingLeaderboard(false));
     }
   }, [activeTab]);
@@ -85,7 +91,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const showNotification = (msg: string) => {
     setNotificationMsg(msg);
-    setTimeout(() => setNotificationMsg(null), 3500);
+    if (notifyTimer.current) clearTimeout(notifyTimer.current);
+    notifyTimer.current = setTimeout(() => setNotificationMsg(null), 3500);
   };
 
   const updateOverlay = (key: keyof TacticalOverlaySettings, value: boolean) => {
@@ -99,6 +106,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleGoogleAuth = async () => {
+    try {
     if (currentUser) {
       await logOutUser();
       showNotification('Signed out from Google Firebase.');
@@ -110,11 +118,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         showNotification('Google Sign-In canceled or running in offline mode.');
       }
     }
+    } catch {
+      showNotification('Sign-in failed. Check your connection and try again.');
+    }
   };
 
   const handleCloudSync = async () => {
     if (!onManualCloudSync) return;
-    const ok = await onManualCloudSync();
+    let ok = false;
+    try {
+      ok = await onManualCloudSync();
+    } catch {
+      showNotification('Cloud sync failed. Your local save is unchanged.');
+      return;
+    }
     if (ok) {
       showNotification('Tactical campaign successfully backed up to Firestore!');
     } else {
@@ -123,16 +140,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-3xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in" onClick={backdropClose(onClose)}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="settings-title" className="relative w-full max-w-3xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] outline-none">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/80">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-800 bg-slate-900/80 shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
               <Sliders className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-display font-black text-slate-100 uppercase tracking-wide">
+              <h2 id="settings-title" className="text-base sm:text-lg font-display font-black text-slate-100 uppercase tracking-wide">
                 Tactical Command Settings
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -142,7 +159,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+            aria-label="Close settings"
+            className="min-w-11 min-h-11 flex items-center justify-center shrink-0 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -150,17 +168,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Notification Toast */}
         {notificationMsg && (
-          <div className="mx-6 mt-3 px-4 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/50 text-emerald-300 text-xs font-mono flex items-center gap-2 animate-bounce">
+          <div role="status" aria-live="polite" className="mx-4 sm:mx-6 mt-3 px-4 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/50 text-emerald-300 text-xs font-mono flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{notificationMsg}</span>
           </div>
         )}
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-1 px-6 pt-3 border-b border-slate-800 bg-slate-950/40 overflow-x-auto no-scrollbar">
+        <div role="tablist" aria-label="Settings sections" className="flex items-center gap-1 px-3 sm:px-6 pt-3 border-b border-slate-800 bg-slate-950/40 overflow-x-auto no-scrollbar shrink-0">
           <button
-            onClick={() => setActiveTab('video')}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            role="tab" aria-selected={activeTab === 'video'} onClick={() => setActiveTab('video')}
+            className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'video'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -169,8 +187,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <Tv className="w-4 h-4" /> Video Quality
           </button>
           <button
-            onClick={() => setActiveTab('audio')}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            role="tab" aria-selected={activeTab === 'audio'} onClick={() => setActiveTab('audio')}
+            className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'audio'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -179,8 +197,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <Volume2 className="w-4 h-4" /> Audio & Radio
           </button>
           <button
-            onClick={() => setActiveTab('overlays')}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            role="tab" aria-selected={activeTab === 'overlays'} onClick={() => setActiveTab('overlays')}
+            className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'overlays'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -189,8 +207,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <Crosshair className="w-4 h-4" /> Tactical HUD & Sensors
           </button>
           {!nativeApp && (<button
-            onClick={() => setActiveTab('leaderboard')}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            role="tab" aria-selected={activeTab === 'leaderboard'} onClick={() => setActiveTab('leaderboard')}
+            className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'leaderboard'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -199,8 +217,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <Trophy className="w-4 h-4" /> Leaderboard
           </button>)}
           {!nativeApp && (<button
-            onClick={() => setActiveTab('social')}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            role="tab" aria-selected={activeTab === 'social'} onClick={() => setActiveTab('social')}
+            className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'social'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -209,8 +227,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <Cloud className="w-4 h-4" /> Cloud Sync
           </button>)}
           <button
-            onClick={() => setActiveTab('compliance')}
-            className={`px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
+            role="tab" aria-selected={activeTab === 'compliance'} onClick={() => setActiveTab('compliance')}
+            className={`min-h-11 px-4 py-2.5 text-xs font-tactical font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap ${
               activeTab === 'compliance'
                 ? 'border-amber-400 text-amber-400 bg-slate-900'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -221,7 +239,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-6">
           {/* TAB 1: VIDEO QUALITY */}
           {activeTab === 'video' && (
             <div className="space-y-5">
@@ -234,8 +252,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {(['low', 'medium', 'high', 'ultra'] as const).map((level) => (
                     <button
                       key={level}
-                      onClick={() => onUpdateSettings({ graphicsQuality: level })}
-                      className={`py-2 px-3 rounded-xl border text-xs font-tactical font-bold capitalize transition-all cursor-pointer ${
+                      aria-pressed={settings.graphicsQuality === level} onClick={() => onUpdateSettings({ graphicsQuality: level })}
+                      className={`min-h-11 py-2 px-3 rounded-xl border text-xs font-tactical font-bold capitalize transition-all cursor-pointer ${
                         settings.graphicsQuality === level
                           ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
                           : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
@@ -256,8 +274,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {([30, 60, 120] as const).map((rate) => (
                     <button
                       key={rate}
-                      onClick={() => onUpdateSettings({ fpsTarget: rate })}
-                      className={`py-2 px-3 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer ${
+                      aria-pressed={settings.fpsTarget === rate} onClick={() => onUpdateSettings({ fpsTarget: rate })}
+                      className={`min-h-11 py-2 px-3 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer ${
                         settings.fpsTarget === rate
                           ? 'bg-sky-500/20 border-sky-500 text-sky-300'
                           : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
@@ -276,12 +294,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Dynamic Shadows</div>
                     <div className="text-[10px] text-slate-400">Directional shadow maps on 3D buildings</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.shadows}
+                    aria-label="Dynamic Shadows" checked={settings.shadows}
                     onChange={(e) => onUpdateSettings({ shadows: e.target.checked })}
-                    className="w-5 h-5 accent-amber-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-amber-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800 flex items-center justify-between">
@@ -289,12 +307,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Post-Processing Bloom</div>
                     <div className="text-[10px] text-slate-400">Explosion glow and thunder flash bloom</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.postProcessing}
+                    aria-label="Post-Processing Bloom" checked={settings.postProcessing}
                     onChange={(e) => onUpdateSettings({ postProcessing: e.target.checked })}
-                    className="w-5 h-5 accent-amber-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-amber-500 rounded cursor-pointer"
+                  /></label>
                 </div>
               </div>
             </div>
@@ -306,7 +324,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Master Volume */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-tactical font-bold text-slate-300 uppercase tracking-wider">
+                  <label htmlFor="setting-masterVolume" className="text-xs font-tactical font-bold text-slate-300 uppercase tracking-wider">
                     Master Volume
                   </label>
                   <span className="text-xs font-mono text-amber-400">
@@ -318,7 +336,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   min="0"
                   max="1"
                   step="0.05"
-                  value={settings.masterVolume}
+                  id="setting-masterVolume" value={settings.masterVolume}
                   onChange={(e) => onUpdateSettings({ masterVolume: parseFloat(e.target.value) })}
                   className="w-full accent-amber-500 cursor-pointer"
                 />
@@ -327,7 +345,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* SFX Volume */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-tactical font-bold text-slate-300 uppercase tracking-wider">
+                  <label htmlFor="setting-sfxVolume" className="text-xs font-tactical font-bold text-slate-300 uppercase tracking-wider">
                     Sound Effects & Explosions
                   </label>
                   <span className="text-xs font-mono text-amber-400">
@@ -339,7 +357,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   min="0"
                   max="1"
                   step="0.05"
-                  value={settings.sfxVolume}
+                  id="setting-sfxVolume" value={settings.sfxVolume}
                   onChange={(e) => onUpdateSettings({ sfxVolume: parseFloat(e.target.value) })}
                   className="w-full accent-amber-500 cursor-pointer"
                 />
@@ -348,7 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Commander Voiceover Volume */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-tactical font-bold text-slate-300 uppercase tracking-wider">
+                  <label htmlFor="setting-commanderVoiceVolume" className="text-xs font-tactical font-bold text-slate-300 uppercase tracking-wider">
                     Commander Directives Voiceover
                   </label>
                   <span className="text-xs font-mono text-amber-400">
@@ -360,7 +378,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   min="0"
                   max="1"
                   step="0.05"
-                  value={settings.commanderVoiceVolume}
+                  id="setting-commanderVoiceVolume" value={settings.commanderVoiceVolume}
                   onChange={(e) =>
                     onUpdateSettings({ commanderVoiceVolume: parseFloat(e.target.value) })
                   }
@@ -375,12 +393,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Commander Audio Voice</div>
                     <div className="text-[10px] text-slate-400">Synthesize verbal orders from the Commander</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.commanderVoice}
+                    aria-label="Commander Audio Voice" checked={settings.commanderVoice}
                     onChange={(e) => onUpdateSettings({ commanderVoice: e.target.checked })}
-                    className="w-5 h-5 accent-amber-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-amber-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800 flex items-center justify-between">
@@ -388,12 +406,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Tactical Radio Chatter</div>
                     <div className="text-[10px] text-slate-400">Pilot confirmations & radio clicks</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.radioChatter}
+                    aria-label="Tactical Radio Chatter" checked={settings.radioChatter}
                     onChange={(e) => onUpdateSettings({ radioChatter: e.target.checked })}
-                    className="w-5 h-5 accent-amber-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-amber-500 rounded cursor-pointer"
+                  /></label>
                 </div>
               </div>
             </div>
@@ -422,12 +440,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                     <div className="text-[10px] text-slate-400">Camera tracks behind the player vehicle</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.overlays.cameraFollowJeep}
+                    aria-label="Follow-Cam Lock to Vehicle" checked={settings.overlays.cameraFollowJeep}
                     onChange={(e) => updateOverlay('cameraFollowJeep', e.target.checked)}
-                    className="w-5 h-5 accent-amber-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-amber-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 {/* Target Reticle */}
@@ -436,12 +454,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Target Reticle & Blast Ring</div>
                     <div className="text-[10px] text-slate-400">Airstrike laser designator and tactical radius zone</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.overlays.targetReticle}
+                    aria-label="Target Reticle and Blast Ring" checked={settings.overlays.targetReticle}
                     onChange={(e) => updateOverlay('targetReticle', e.target.checked)}
-                    className="w-5 h-5 accent-sky-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-sky-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 {/* Combat Damage Readouts */}
@@ -450,12 +468,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Combat Damage Readouts</div>
                     <div className="text-[10px] text-slate-400">Live military strike hit numbers & kinetic damage</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.overlays.targetTelemetry}
+                    aria-label="Combat Damage Readouts" checked={settings.overlays.targetTelemetry}
                     onChange={(e) => updateOverlay('targetTelemetry', e.target.checked)}
-                    className="w-5 h-5 accent-sky-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-sky-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 {/* Target Structural Integrity */}
@@ -464,12 +482,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Target Structural Integrity Bars</div>
                     <div className="text-[10px] text-slate-400">Live HP bars over hovered buildings & targets</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.overlays.targetHealthBars}
+                    aria-label="Target Structural Integrity Bars" checked={settings.overlays.targetHealthBars}
                     onChange={(e) => updateOverlay('targetHealthBars', e.target.checked)}
-                    className="w-5 h-5 accent-sky-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-sky-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 {/* Auto Salvage Drone */}
@@ -478,12 +496,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Automated Salvage Drone</div>
                     <div className="text-[10px] text-slate-400">Instantly recovers scrap and intel for war chest cash</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.overlays.autoScrapRecovery}
+                    aria-label="Automated Salvage Drone" checked={settings.overlays.autoScrapRecovery}
                     onChange={(e) => updateOverlay('autoScrapRecovery', e.target.checked)}
-                    className="w-5 h-5 accent-sky-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-sky-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 {/* Low Detail Mode */}
@@ -492,12 +510,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Low Detail Optimization</div>
                     <div className="text-[10px] text-slate-400">Reduces particle counts for peak mobile performance</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.overlays.lowDetailMode}
+                    aria-label="Low Detail Optimization" checked={settings.overlays.lowDetailMode}
                     onChange={(e) => updateOverlay('lowDetailMode', e.target.checked)}
-                    className="w-5 h-5 accent-sky-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-sky-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 {/* Entity Hider */}
@@ -506,12 +524,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">Suppress Debris Physics</div>
                     <div className="text-[10px] text-slate-400">Hides falling debris physics for maximum frame rate</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.overlays.entityHider}
+                    aria-label="Suppress Debris Physics" checked={settings.overlays.entityHider}
                     onChange={(e) => updateOverlay('entityHider', e.target.checked)}
-                    className="w-5 h-5 accent-sky-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-sky-500 rounded cursor-pointer"
+                  /></label>
                 </div>
 
                 {/* FPS Counter */}
@@ -520,12 +538,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="text-xs font-tactical font-bold text-slate-200">FPS Monitor</div>
                     <div className="text-[10px] text-slate-400">Display live frame rate counter in corner</div>
                   </div>
-                  <input
+                  <label className="min-w-11 min-h-11 flex items-center justify-center cursor-pointer shrink-0"><input
                     type="checkbox"
-                    checked={settings.overlays.showFpsCounter}
+                    aria-label="FPS Monitor" checked={settings.overlays.showFpsCounter}
                     onChange={(e) => updateOverlay('showFpsCounter', e.target.checked)}
-                    className="w-5 h-5 accent-sky-500 rounded cursor-pointer"
-                  />
+                    className="w-6 h-6 shrink-0 accent-sky-500 rounded cursor-pointer"
+                  /></label>
                 </div>
               </div>
             </div>
@@ -546,19 +564,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   onClick={() => {
                     setLoadingLeaderboard(true);
+                    setLeaderboardError(false);
                     fetchGlobalLeaderboard()
                       .then((items) => setLeaderboardList(items))
+                      .catch(() => setLeaderboardError(true))
                       .finally(() => setLoadingLeaderboard(false));
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold cursor-pointer"
+                  disabled={loadingLeaderboard}
+                  aria-busy={loadingLeaderboard}
+                  className="min-h-11 px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold cursor-pointer disabled:opacity-50"
                 >
                   Refresh
                 </button>
               </div>
 
               {loadingLeaderboard ? (
-                <div className="py-12 text-center text-xs font-mono text-slate-400 animate-pulse">
+                <div role="status" className="py-12 text-center text-xs font-mono text-slate-400 animate-pulse">
                   Querying Firebase Firestore global records...
+                </div>
+              ) : leaderboardError ? (
+                <div role="alert" className="py-12 text-center text-xs font-mono text-rose-300">
+                  Could not load the leaderboard. Check your connection, then tap Refresh.
                 </div>
               ) : leaderboardList.length === 0 ? (
                 <div className="py-12 text-center text-xs font-mono text-slate-400">
@@ -580,7 +606,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               ? 'text-slate-300'
                               : idx === 2
                               ? 'text-amber-600'
-                              : 'text-slate-500'
+                              : 'text-slate-400'
                           }`}
                         >
                           #{idx + 1}
@@ -589,7 +615,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <div className="font-bold text-slate-200">
                             {entry.commanderName || 'Anonymous Commander'}
                           </div>
-                          <div className="text-[10px] text-slate-500">
+                          <div className="text-[10px] text-slate-400">
                             {entry.highestTheater || 'metropolis_alpha'} · {entry.thunderStrikes ? '⚡ Thunder Certified' : 'Conventional'}
                           </div>
                         </div>
@@ -598,7 +624,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <div className="font-bold text-amber-400">
                           ${(entry.devastationScore || 0).toLocaleString()}
                         </div>
-                        <div className="text-[10px] text-slate-500">Total Devastation</div>
+                        <div className="text-[10px] text-slate-400">Total Devastation</div>
                       </div>
                     </div>
                   ))}
@@ -632,7 +658,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                   <button
                     onClick={handleGoogleAuth}
-                    className={`py-2 px-4 rounded-xl text-xs font-tactical font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                    className={`min-h-11 py-2 px-4 rounded-xl text-xs font-tactical font-bold flex items-center gap-2 cursor-pointer transition-all ${
                       currentUser
                         ? 'bg-rose-950/60 hover:bg-rose-900/60 border border-rose-600/50 text-rose-300'
                         : 'bg-emerald-600 hover:bg-emerald-500 text-slate-950 shadow-[0_0_15px_rgba(16,185,129,0.3)]'
@@ -645,7 +671,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     onClick={handleCloudSync}
                     disabled={isSyncing}
-                    className="py-2 px-4 rounded-xl text-xs font-tactical font-bold bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50"
+                    className="min-h-11 py-2 px-4 rounded-xl text-xs font-tactical font-bold bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50"
                   >
                     <CloudUpload className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
                     {isSyncing ? 'Syncing...' : 'Sync Cloud Save'}
@@ -660,14 +686,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     Reset War Campaign Progress
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    Clear local cash, weapon upgrades, and reset back to initial Defcon state
+                    Clear local cash, weapon upgrades, and reset back to the initial alert state
                   </div>
                 </div>
                 {resetConfirmOpen ? (
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setResetConfirmOpen(false)}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono cursor-pointer"
+                      className="min-h-11 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -677,7 +703,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         setResetConfirmOpen(false);
                         showNotification('Campaign state reset to initial.');
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-mono font-bold cursor-pointer"
+                      className="min-h-11 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-mono font-bold cursor-pointer"
                     >
                       Confirm Reset
                     </button>
@@ -685,7 +711,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ) : (
                   <button
                     onClick={() => setResetConfirmOpen(true)}
-                    className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-700 text-rose-300 text-xs font-tactical font-bold cursor-pointer transition-colors"
+                    className="min-h-11 px-3 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-700 text-rose-300 text-xs font-tactical font-bold cursor-pointer transition-colors"
                   >
                     Reset Data
                   </button>
@@ -700,8 +726,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="p-3 rounded-xl bg-slate-950/50 border border-slate-800">
                 <div className="font-bold text-slate-200 mb-1">USA Commander: Tactical Strike 3D</div>
                 <div>Fictional tactical action game. The Iron Legion, its theaters and the Thunder Bomb are invented; no real military unit or agency endorses this game.</div>
-                <div className="mt-2 text-[10px] text-slate-500">
-                  Android version: progress is stored only on this device. No account, ads, purchases, chat or analytics. Reset progress in Settings to erase the local save.
+<div className="mt-2 text-[10px] text-slate-400">
+                  Android version: progress is stored only on this device. No account, ads, purchases, chat or analytics. Reset progress below to erase the local save. War Chest cash is fictional in-game currency — it cannot be bought with real money.
+                </div>
+                <div className="mt-2 text-[10px] text-slate-400">
+                  Privacy policy: https://mindoblivion.github.io/game-privacy/usa-commander/ · Contact: phatass731@gmail.com
+                </div>
+                <div className="mt-2 text-[10px] text-slate-400">
+                  Open-source software: React, React DOM, Three.js and Capacitor (MIT License); Lucide icons and canvas-confetti (ISC License); tslib (0BSD License). Full license ledger: LICENSES.md in the project repository.
                 </div>
               </div>
               <div className="p-4 rounded-xl bg-rose-950/20 border border-rose-900/30 flex items-center justify-between">
@@ -711,11 +743,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 {resetConfirmOpen ? (
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setResetConfirmOpen(false)} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono cursor-pointer">Cancel</button>
-                    <button onClick={() => { onResetProgress(); setResetConfirmOpen(false); showNotification('Campaign reset.'); }} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-mono font-bold cursor-pointer">Confirm Reset</button>
+                    <button onClick={() => setResetConfirmOpen(false)} className="min-h-11 px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-mono cursor-pointer">Cancel</button>
+                    <button onClick={() => { onResetProgress(); setResetConfirmOpen(false); showNotification('Campaign reset.'); }} className="min-h-11 px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-mono font-bold cursor-pointer">Confirm Reset</button>
                   </div>
                 ) : (
-                  <button onClick={() => setResetConfirmOpen(true)} className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-700 text-rose-300 text-xs font-tactical font-bold cursor-pointer">Reset Data</button>
+                  <button onClick={() => setResetConfirmOpen(true)} className="min-h-11 px-3 py-2 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-700 text-rose-300 text-xs font-tactical font-bold cursor-pointer">Reset Data</button>
                 )}
               </div>
             </div>
@@ -723,11 +755,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-slate-800 bg-slate-900/40 flex items-center justify-between text-xs text-slate-400">
+        <div className="px-4 sm:px-6 py-3 border-t border-slate-800 bg-slate-900/40 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 shrink-0">
           <span>USA Commander: Tactical Strike 3D</span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-tactical font-bold cursor-pointer transition-colors"
+            className="min-h-11 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-tactical font-bold cursor-pointer transition-colors"
           >
             Close Settings
           </button>

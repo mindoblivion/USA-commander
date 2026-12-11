@@ -21,6 +21,20 @@ import { db, auth } from '../firebase/config';
 import { setDoc, doc, onSnapshot, deleteDoc, collection } from 'firebase/firestore';
 import { isNativeApp } from '../utils/platform';
 
+// Fictional display names only — internal vehicle ids are unchanged so
+// existing saves keep loading. No real-world weapon designations in UI text.
+const VEHICLE_DISPLAY_NAMES: Record<string, string> = {
+  jeep: 'TACTICAL STRIKE 4x4',
+  humvee: 'ARMORED TECHNICAL T-1151',
+  tank: 'MB-2 BASTION TANK',
+  stryker: 'MW-8 IRONCLAD 8x8',
+  helicopter: 'WG-64 WARHAWK GUNSHIP',
+  a10_jet: 'VA-10 THUNDERHOG JET',
+  b2_bomber: 'SB-2 PHANTOMWING',
+  ac130: 'AG-130 SPECTER',
+  sr72_orbital: 'HX-72 NIGHTDART',
+};
+
 interface Tactical3DSceneProps {
   theater: CombatTheater;
   targets: DestructibleTarget[];
@@ -82,6 +96,121 @@ interface DebrisChunk {
 
 // Procedural Canvas Textures for realistic architectural siding, shingles, and brick
 const textureCache = new Map<string, THREE.CanvasTexture>();
+
+/** Deterministic RNG so the ground looks identical on every load/device. */
+function seededRng(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+/**
+ * Tileable packed-earth ground texture painted from the theater's ground
+ * colour: broad tonal patches, grit speckle and hairline cracks. Original
+ * procedural art (no external assets). Used as map + bumpMap so raking
+ * sunlight gives the flat plane visible relief at zero extra draw calls.
+ */
+function getGroundTexture(baseHex: string, anisotropy: number): THREE.CanvasTexture {
+  const key = `ground_${baseHex}`;
+  const cached = textureCache.get(key);
+  if (cached) return cached;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rnd = seededRng(0x5eed1234);
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+  // Broad soft patches (drawn wrapped so the tile stays seamless).
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * size;
+    const y = rnd() * size;
+    const r = 30 + rnd() * 110;
+    const light = rnd() > 0.5;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        g.addColorStop(0, light ? 'rgba(255,244,220,0.10)' : 'rgba(40,26,12,0.12)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+    }
+  }
+  // Grit / pebble speckle.
+  for (let i = 0; i < 9000; i++) {
+    const v = rnd();
+    ctx.fillStyle = v > 0.6 ? 'rgba(255,240,210,0.16)' : 'rgba(30,20,10,0.18)';
+    ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  // Hairline cracks.
+  ctx.strokeStyle = 'rgba(35,22,10,0.25)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 26; i++) {
+    let x = rnd() * size;
+    let y = rnd() * size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let j = 0; j < 5; j++) {
+      x += (rnd() - 0.5) * 46;
+      y += (rnd() - 0.5) * 46;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  textureCache.set(key, tex);
+  return tex;
+}
+
+/** Packed-dirt road strip: darker wheel tracks with a worn centre. */
+function getRoadTexture(anisotropy: number): THREE.CanvasTexture {
+  const key = 'road_strip';
+  const cached = textureCache.get(key);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const rnd = seededRng(0x90adbeef);
+  ctx.fillStyle = '#8a6f4d';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = rnd() > 0.55 ? 'rgba(255,238,205,0.13)' : 'rgba(28,18,8,0.16)';
+    ctx.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  // Two wheel tracks running along U.
+  for (const cy of [64, 192]) {
+    const g = ctx.createLinearGradient(0, cy - 34, 0, cy + 34);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.5, 'rgba(32,20,9,0.42)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, cy - 34, 256, 68);
+  }
+  // Soft dusty edges so the strip blends into the ground plane.
+  for (const [y0, y1] of [[0, 26], [256, 230]] as const) {
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, 'rgba(212,184,149,0.55)');
+    g.addColorStop(1, 'rgba(212,184,149,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, Math.min(y0, y1), 256, 26);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  textureCache.set(key, tex);
+  return tex;
+}
 
 function getClapboardTexture(baseHex: string): THREE.CanvasTexture {
   const key = `clapboard_${baseHex}`;
@@ -250,6 +379,8 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
   // Fresh callback/flags for the long-lived animation loop (avoids stale closures).
   const onPlayerHitRef = useRef(onPlayerHit);
   onPlayerHitRef.current = onPlayerHit;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const inputLockedRef = useRef(inputLocked);
   inputLockedRef.current = inputLocked;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -520,8 +651,9 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
 
     // 1. Scene
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(theater.skyColor);
-    scene.fog = new THREE.FogExp2(theater.fogColor, 0.015);
+    // Horizon colour behind the sky dome (the dome itself is added below).
+    scene.background = new THREE.Color(theater.fogColor);
+    scene.fog = new THREE.FogExp2(theater.fogColor, 0.0075);
     sceneRef.current = scene;
 
     // 2. Camera
@@ -533,51 +665,128 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: settings.graphicsQuality !== 'low',
-      powerPreference: 'high-performance'
+      powerPreference: 'high-performance',
+      // Nothing in the scene uses the stencil buffer; skipping it saves
+      // framebuffer memory/bandwidth on mobile tile-based GPUs.
+      stencil: false
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.graphicsQuality === 'ultra' ? 2 : 1.5));
+    // DPR caps per quality tier (mobile-opt + canvas union; identical caps
+    // in both lanes). 'ultra' was 2.0 (4x the pixels of 1.0 for little
+    // visible gain on a phone); 1.75 keeps edges clean for ~23% fewer
+    // shaded pixels. Low now actually drops to 1.0.
+    const dprCap = { low: 1, medium: 1.25, high: 1.5, ultra: 1.75 }[settings.graphicsQuality] ?? 1.5;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+    // ACES filmic tone mapping: highlights (explosions, headlights, lit
+    // windows) roll off instead of clipping to flat white, and the
+    // day/night light intensities below are tuned for it.
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = settings.shadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     rendererRef.current = renderer;
+    const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
     // 4. Upgraded PBR Lighting & Atmosphere
     const hemiLight = new THREE.HemisphereLight(
       new THREE.Color(theater.skyColor || 0x38bdf8),
       new THREE.Color(theater.groundColor || 0xbc9d75),
-      1.2
+      0.85
     );
     scene.add(hemiLight);
     hemiLightRef.current = hemiLight;
 
-    const sunLight = new THREE.DirectionalLight(0xfffaed, 1.5);
-    sunLight.position.set(45, 65, 35);
+    // Sun offset is kept constant; the light + its target follow the vehicle
+    // (snapped, in the animate loop) so the shadow frustum can be tighter
+    // and shadows stay crisp where the action is instead of covering the
+    // whole 160 m map at once.
+    const SUN_OFFSET = new THREE.Vector3(45, 65, 35);
+    const sunLight = new THREE.DirectionalLight(0xffe8c4, 2.6);
+    sunLight.position.copy(SUN_OFFSET);
     sunLight.castShadow = settings.shadows;
-    sunLight.shadow.mapSize.width = settings.graphicsQuality === 'low' ? 1024 : 2048;
-    sunLight.shadow.mapSize.height = settings.graphicsQuality === 'low' ? 1024 : 2048;
+    const shadowSize = settings.graphicsQuality === 'high' || settings.graphicsQuality === 'ultra' ? 2048 : 1024;
+    sunLight.shadow.mapSize.width = shadowSize;
+    sunLight.shadow.mapSize.height = shadowSize;
     sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 160;
-    const shadowD = 55;
+    sunLight.shadow.camera.far = 180;
+    const shadowD = 48;
     sunLight.shadow.camera.left = -shadowD;
     sunLight.shadow.camera.right = shadowD;
     sunLight.shadow.camera.top = shadowD;
     sunLight.shadow.camera.bottom = -shadowD;
+    // Bias pair tuned for a ~96 m frustum: kills acne on roofs/roads
+    // without the peter-panning a large constant bias causes.
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.08;
     scene.add(sunLight);
+    scene.add(sunLight.target);
     sunLightRef.current = sunLight;
 
-    const rimLight = new THREE.DirectionalLight(new THREE.Color(theater.accentColor), 0.6);
+    const rimLight = new THREE.DirectionalLight(new THREE.Color(theater.accentColor), 0.5);
     rimLight.position.set(-30, 20, -30);
     scene.add(rimLight);
 
-    // Exponential Atmospheric Fog
-    scene.fog = new THREE.FogExp2(theater.fogColor || '#0f172a', 0.012);
+    // Gradient sky dome (one draw call, no texture): zenith = theater sky,
+    // horizon = theater fog colour so the ground fades seamlessly into it.
+    // Colours are lerped by the day/night cycle via these uniforms; the
+    // dome follows the camera so it never clips the far plane.
+    const skyUniforms = {
+      uZenith: { value: new THREE.Color(theater.skyColor) },
+      uHorizon: { value: new THREE.Color(theater.fogColor) },
+      uGround: { value: new THREE.Color(theater.groundColor).multiplyScalar(0.55) },
+    };
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(240, 24, 12),
+      new THREE.ShaderMaterial({
+        uniforms: skyUniforms,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uZenith;
+          uniform vec3 uHorizon;
+          uniform vec3 uGround;
+          varying vec3 vDir;
+          void main() {
+            float h = clamp(vDir.y, -1.0, 1.0);
+            vec3 col = h >= 0.0
+              ? mix(uHorizon, uZenith, pow(h, 0.55))
+              : mix(uHorizon, uGround, pow(-h, 0.6));
+            // Warm haze band hugging the horizon.
+            col += uHorizon * 0.18 * pow(1.0 - abs(h), 6.0);
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      })
+    );
+    skyDome.renderOrder = -1;
+    skyDome.frustumCulled = false;
+    scene.add(skyDome);
 
-    // 5. Ground Plane with Realistic Desert Terrain & Procedural Sandy Roads
-    const groundGeo = new THREE.PlaneGeometry(160, 160, 32, 32);
+    // 5. Ground Plane: procedural packed-earth texture tinted by the
+    // theater (previously a flat hardcoded desert tan in every theater,
+    // including the naval/arctic ones). The same canvas doubles as a
+    // bumpMap for raking-light relief. The old full-map translucent
+    // "heat haze" plane is gone: it only washed the whole scene white
+    // at 5% and cost a full-screen overdraw pass.
+    const groundTex = getGroundTexture(theater.groundColor || '#d4b895', maxAnisotropy);
+    groundTex.repeat.set(28, 28);
+    const groundGeo = new THREE.PlaneGeometry(160, 160, 1, 1);
     const groundMat = new THREE.MeshStandardMaterial({
-      color: 0xd2b48c, // Tan sand color
+      map: groundTex,
+      bumpMap: groundTex,
+      bumpScale: 0.6,
       roughness: 0.98,
-      metalness: 0.02
+      metalness: 0.0
     });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
@@ -585,41 +794,8 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
     scene.add(ground);
     groundPlaneRef.current = ground;
 
-    // Heat Haze Shader
-    const heatHazeMat = new THREE.ShaderMaterial({
-      uniforms: {
-        time: { value: 0.0 },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float time;
-        varying vec2 vUv;
-        void main() {
-          vec2 uv = vUv;
-          uv.y += sin(uv.x * 20.0 + time * 5.0) * 0.002;
-          gl_FragColor = vec4(1.0, 1.0, 1.0, 0.05);
-        }
-      `,
-      transparent: true,
-      side: THREE.DoubleSide,
-    });
-    const heatHazePlane = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), heatHazeMat);
-    heatHazePlane.rotation.x = -Math.PI / 2;
-    heatHazePlane.position.y = 0.1;
-    scene.add(heatHazePlane);
-
-    // Sandy Dirt Road Network
-    const sandRoadMat = new THREE.MeshStandardMaterial({ 
-      color: 0xbc9d75, 
-      roughness: 0.95, 
-      metalness: 0 
-    });
+    // Dirt Road Network (wheel-track texture, soft dusty edges)
+    const roadTex = getRoadTexture(maxAnisotropy);
 
     // Generate a few random sandy paths
     const paths = [
@@ -631,8 +807,15 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       const dir = new THREE.Vector2().subVectors(path.end, path.start);
       const length = dir.length();
       const angle = Math.atan2(dir.y, dir.x);
-      
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(length, 6), sandRoadMat);
+
+      // Clone so each road can repeat along its own length.
+      const tex = roadTex.clone();
+      tex.needsUpdate = true;
+      tex.repeat.set(Math.max(4, Math.round(length / 7)), 1);
+      const road = new THREE.Mesh(
+        new THREE.PlaneGeometry(length, 6),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0 })
+      );
       road.rotation.x = -Math.PI / 2;
       road.rotation.z = angle;
       road.position.set(
@@ -980,6 +1163,19 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
     };
     window.addEventListener('resize', handleResize);
 
+    // Day/night palette endpoints (theater colours by day, deep blue night).
+    const DAY_SKY = new THREE.Color(theater.skyColor);
+    const DAY_FOG = new THREE.Color(theater.fogColor);
+    const DAY_HEMI = new THREE.Color(theater.skyColor || 0x38bdf8);
+    const DAY_GROUND = new THREE.Color(theater.groundColor || 0x1e293b);
+    const DAY_SUN = new THREE.Color(0xffe8c4);
+    const DUSK_SUN = new THREE.Color(0xf97316);
+    const NIGHT_SKY = new THREE.Color(0x0a1128);
+    const NIGHT_FOG = new THREE.Color(0x0b1220);
+    const NIGHT_HEMI = new THREE.Color(0x24304d);
+    const NIGHT_GROUND = new THREE.Color(0x0a0f1a);
+    const NIGHT_SUN = new THREE.Color(0x8fb4ff); // moonlight
+
     // Main Game & Animation Loop
     let animationFrameId: number;
     let lastTime = performance.now();
@@ -987,6 +1183,12 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
 
     const animate = (currentTime: number) => {
       animationFrameId = requestAnimationFrame(animate);
+      if (document.hidden) { lastTime = currentTime; return; }
+      // Honor the player's Target FPS setting (30 = battery saver): skip
+      // physics+render on frames that arrive before the budget elapses.
+      // lastTime only advances on rendered frames, so delta stays truthful.
+      const fpsTarget = settingsRef.current.fpsTarget ?? 60;
+      if (fpsTarget < 120 && currentTime - lastTime < 1000 / fpsTarget - 2) return;
       const delta = Math.min((currentTime - lastTime) / 1000, 0.1);
       lastTime = currentTime;
 
@@ -1552,13 +1754,12 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
           posAttr.needsUpdate = true;
         }
 
-        // Apply dynamic sandstorm fog density
-        if (weather === 'sandstorm' && scene.fog && scene.fog instanceof THREE.FogExp2) {
-          scene.fog.density = 0.026;
-          scene.fog.color.setHex(0x78350f); // Amber sandstorm fog
-        } else if (scene.fog && scene.fog instanceof THREE.FogExp2) {
-          scene.fog.density = 0.012;
-          scene.fog.color.setHex(0x0f172a);
+        // Sandstorm thickens the fog; otherwise the density stays at the
+        // readable base value and the day/night block below owns the fog
+        // colour (it used to be stomped to dark navy here every frame,
+        // ignoring the theater palette entirely).
+        if (scene.fog && scene.fog instanceof THREE.FogExp2) {
+          scene.fog.density = weather === 'sandstorm' ? 0.024 : 0.0075;
         }
       }
 
@@ -1607,65 +1808,67 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       }
 
       // ===============================================
-      // NEXT-LEVEL FEATURE 3: DYNAMIC DAY/NIGHT CYCLE
+      // DYNAMIC DAY/NIGHT CYCLE
+      // Smoothly advance time of day: 1 hour takes 15 seconds real-time.
+      // Intensities are tuned for ACES tone mapping (sun ~2.6 at noon).
+      // A single daylight factor (0 = night, 1 = day) drives the lights,
+      // sky dome, fog colour and exposure together so they can never
+      // disagree (previously the sky stayed at its noon colour all night).
+      // Scratch colours are module-level constants: no per-frame allocation.
       // ===============================================
-      // Smoothly advance time of day: 1 hour takes 15 seconds real-time
       timeOfDayRef.current = (timeOfDayRef.current + delta * 0.08) % 24.0;
       const hour = timeOfDayRef.current;
+      const daylight =
+        hour >= 7 && hour < 17 ? 1 :
+        hour >= 5 && hour < 7 ? (hour - 5) / 2 :
+        hour >= 17 && hour < 19 ? 1 - (hour - 17) / 2 : 0;
+      const duskWarmth = Math.sin(Math.min(1, Math.max(0, daylight)) * Math.PI) * (1 - daylight) * 4;
 
       if (hemiLightRef.current && sunLightRef.current) {
-        // Night-time (19h to 5h)
-        if (hour >= 19.0 || hour < 5.0) {
-          hemiLightRef.current.color.setHex(0x0f172a);
-          hemiLightRef.current.groundColor.setHex(0x020617);
-          hemiLightRef.current.intensity = 0.12;
+        const hemi = hemiLightRef.current;
+        const sun = sunLightRef.current;
+        hemi.color.copy(NIGHT_HEMI).lerp(DAY_HEMI, daylight);
+        hemi.groundColor.copy(NIGHT_GROUND).lerp(DAY_GROUND, daylight);
+        hemi.intensity = THREE.MathUtils.lerp(0.18, 0.85, daylight);
+        sun.color.copy(NIGHT_SUN).lerp(DAY_SUN, daylight);
+        if (duskWarmth > 0.01) sun.color.lerp(DUSK_SUN, Math.min(0.65, duskWarmth * 0.65));
+        sun.intensity = THREE.MathUtils.lerp(0.25, 2.6, daylight);
 
-          sunLightRef.current.color.setHex(0x1e1b4b);
-          sunLightRef.current.intensity = 0.15;
-        } 
-        // Golden Dawn (5h to 7h)
-        else if (hour >= 5.0 && hour < 7.0) {
-          const ratio = (hour - 5.0) / 2.0;
-          hemiLightRef.current.color.lerpColors(new THREE.Color(0x0f172a), new THREE.Color(0xfdba74), ratio);
-          hemiLightRef.current.intensity = THREE.MathUtils.lerp(0.12, 0.65, ratio);
-
-          sunLightRef.current.color.lerpColors(new THREE.Color(0x1e1b4b), new THREE.Color(0xfacc15), ratio);
-          sunLightRef.current.intensity = THREE.MathUtils.lerp(0.15, 1.2, ratio);
+        // Sky dome + fog follow the same factor; sandstorm keeps its amber.
+        skyUniforms.uZenith.value.copy(NIGHT_SKY).lerp(DAY_SKY, daylight);
+        skyUniforms.uHorizon.value.copy(NIGHT_FOG).lerp(DAY_FOG, daylight);
+        if (duskWarmth > 0.01) skyUniforms.uHorizon.value.lerp(DUSK_SUN, Math.min(0.45, duskWarmth * 0.45));
+        if (scene.fog instanceof THREE.FogExp2) {
+          if (weather === 'sandstorm') scene.fog.color.setHex(0x78350f);
+          else scene.fog.color.copy(skyUniforms.uHorizon.value);
         }
-        // Bright Day (7h to 17h)
-        else if (hour >= 7.0 && hour < 17.0) {
-          hemiLightRef.current.color.copy(new THREE.Color(theater.skyColor || 0x38bdf8));
-          hemiLightRef.current.groundColor.copy(new THREE.Color(theater.groundColor || 0x1e293b));
-          hemiLightRef.current.intensity = 0.65;
-
-          sunLightRef.current.color.setHex(0xfffaed);
-          sunLightRef.current.intensity = 1.5;
-        }
-        // Golden Dusk / Sunset (17h to 19h)
-        else {
-          const ratio = (hour - 17.0) / 2.0;
-          hemiLightRef.current.color.lerpColors(new THREE.Color(theater.skyColor || 0x38bdf8), new THREE.Color(0xf97316), ratio);
-          hemiLightRef.current.intensity = THREE.MathUtils.lerp(0.65, 0.12, ratio);
-
-          sunLightRef.current.color.lerpColors(new THREE.Color(0xfffaed), new THREE.Color(0x7f1d1d), ratio);
-          sunLightRef.current.intensity = THREE.MathUtils.lerp(1.5, 0.15, ratio);
-        }
+        renderer.toneMappingExposure = THREE.MathUtils.lerp(0.95, 1.12, daylight);
 
         // Apply high-contrast Vision Overrides
         if (visionMode === 'nvg') {
-          hemiLightRef.current.color.setHex(0x22c55e);
-          hemiLightRef.current.intensity = 1.6;
-          sunLightRef.current.color.setHex(0x4ade80);
-          sunLightRef.current.intensity = 1.8;
+          hemi.color.setHex(0x22c55e);
+          hemi.intensity = 1.6;
+          sun.color.setHex(0x4ade80);
+          sun.intensity = 1.8;
         } else if (visionMode === 'flir_thermal') {
-          hemiLightRef.current.color.setHex(0x38bdf8);
-          hemiLightRef.current.intensity = 1.5;
-          sunLightRef.current.color.setHex(0xffffff);
-          sunLightRef.current.intensity = 2.0;
+          hemi.color.setHex(0x38bdf8);
+          hemi.intensity = 1.5;
+          sun.color.setHex(0xffffff);
+          sun.intensity = 2.0;
         }
       }
 
-      heatHazeMat.uniforms.time.value += 0.01;
+      // Sky dome rides with the camera; sun shadow frustum follows the
+      // vehicle snapped to a 1 m grid so shadow edges don't shimmer.
+      skyDome.position.copy(camera.position);
+      if (sunLightRef.current) {
+        const veh = vehicleStateRef.current;
+        const tx = Math.round(veh.x);
+        const tz = Math.round(veh.z);
+        sunLightRef.current.target.position.set(tx, 0, tz);
+        sunLightRef.current.position.set(tx + SUN_OFFSET.x, SUN_OFFSET.y, tz + SUN_OFFSET.z);
+      }
+
       renderer.render(scene, camera);
     };
 
@@ -1701,7 +1904,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
     vehicleRotorRef.current = null;
 
     if (vType === 'tank') {
-      // 1. M1A2 ABRAMS MAIN BATTLE TANK
+      // 1. MB-2 BASTION MAIN BATTLE TANK (fictional)
       const tank = new THREE.Group();
       const tanMat = new THREE.MeshStandardMaterial({ color: 0xc2a67e, roughness: 0.65, metalness: 0.35 }); // Desert Tan
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, metalness: 0.7 });
@@ -1767,7 +1970,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return tank;
 
     } else if (vType === 'humvee') {
-      // 2. HUMVEE M1151 ARMORED TECHNICAL
+      // 2. ARMORED TECHNICAL T-1151 (fictional)
       const humvee = new THREE.Group();
       const tanMat = new THREE.MeshStandardMaterial({ color: 0x8b7d6b, roughness: 0.6, metalness: 0.3 }); // Camo Tan
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, metalness: 0.5 });
@@ -1828,7 +2031,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return humvee;
 
     } else if (vType === 'stryker') {
-      // 3. STRYKER 8x8 MOBILE GUN SYSTEM
+      // 3. MW-8 IRONCLAD 8x8 MOBILE GUN SYSTEM (fictional)
       const stryker = new THREE.Group();
       const greenMat = new THREE.MeshStandardMaterial({ color: 0x3b4d32, roughness: 0.6, metalness: 0.4 });
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, metalness: 0.6 });
@@ -1866,7 +2069,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return stryker;
 
     } else if (vType === 'helicopter') {
-      // 4. AH-64 APACHE ATTACK HELICOPTER
+      // 4. WG-64 WARHAWK ATTACK HELICOPTER (fictional)
       const chopper = new THREE.Group();
       const gunshipMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.5, metalness: 0.6 });
       const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, transparent: true, opacity: 0.75 });
@@ -1922,7 +2125,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return chopper;
 
     } else if (vType === 'a10_jet') {
-      // 5. A-10 THUNDERHOG CLOSE AIR SUPPORT JET
+      // 5. VA-10 THUNDERHOG CLOSE AIR SUPPORT JET (fictional)
       const jet = new THREE.Group();
       const grayMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.55 });
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
@@ -1991,7 +2194,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return b2;
 
     } else if (vType === 'ac130') {
-      // 7. AG-130 GHOSTRIDER GUNSHIP
+      // 7. AG-130 SPECTER GUNSHIP (fictional)
       const gunship = new THREE.Group();
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.5 });
       const cannonMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.8 });
@@ -2028,7 +2231,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return gunship;
 
     } else if (vType === 'sr72_orbital') {
-      // 8. SR-72 NIGHTDART HYPERSONIC STRIKER
+      // 8. HX-72 NIGHTDART HYPERSONIC STRIKER (fictional)
       const darkstar = new THREE.Group();
       const matteBlack = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.2, metalness: 0.85 });
       const plasmaGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -2059,7 +2262,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       return darkstar;
 
     } else {
-      // 9. MILITARY GRADE 4x4 JEEP (DEFAULT SCOUT VEHICLE)
+      // 9. TACTICAL STRIKE 4x4 (DEFAULT SCOUT VEHICLE)
       if (loadedJeepModelRef.current) {
         const customJeep = loadedJeepModelRef.current.clone();
 
@@ -2110,7 +2313,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       }
 
       const jeep = new THREE.Group();
-      const camoMat = new THREE.MeshStandardMaterial({ color: 0x4d5d3e, roughness: 0.6, metalness: 0.3 }); // NATO Olive Drab
+      const camoMat = new THREE.MeshStandardMaterial({ color: 0x4d5d3e, roughness: 0.6, metalness: 0.3 }); // olive drab
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8, metalness: 0.5 });
       const steelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.85 });
 
@@ -2441,7 +2644,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
             spawnDebris(target.x, target.y + 1.2, target.z, target.color, target.roofColor || '#1e293b', target.height * 1.5);
           } else {
             soundEngine.playExplosion(1.2);
-            onAddCombatLog(`RAMMED ${target.name} with ${vehicleUpgrades.activeVehicleId.toUpperCase()}! -${ramDamage} HP [${newHp}/${target.maxHp}]`);
+            onAddCombatLog(`RAMMED ${target.name} with ${VEHICLE_DISPLAY_NAMES[vehicleUpgrades.activeVehicleId] ?? 'TACTICAL STRIKE 4x4'}! -${ramDamage} HP [${newHp}/${target.maxHp}]`);
             spawnDebris(target.x, target.y + 0.5, target.z, target.color, target.roofColor || '#1e293b', 2.0);
           }
         }
@@ -3261,13 +3464,13 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
   const getVehicleName = (id: string) => {
     switch (id) {
       case 'tank': return 'MB-2 BASTION TANK';
-      case 'humvee': return 'ARMORED TECHNICAL M1151';
-      case 'stryker': return 'STRYKER 8x8 MGS';
-      case 'helicopter': return 'AH-64D WARHAWK GUNSHIP';
-      case 'a10_jet': return 'A-10 THUNDERHOG JET';
+      case 'humvee': return 'ARMORED TECHNICAL T-1151';
+      case 'stryker': return 'MW-8 IRONCLAD 8x8';
+      case 'helicopter': return 'WG-64 WARHAWK GUNSHIP';
+      case 'a10_jet': return 'VA-10 THUNDERHOG JET';
       case 'b2_bomber': return 'SB-2 PHANTOMWING';
-      case 'ac130': return 'AG-130 GHOSTRIDER';
-      case 'sr72_orbital': return 'SR-72 NIGHTDART';
+      case 'ac130': return 'AG-130 SPECTER';
+      case 'sr72_orbital': return 'HX-72 NIGHTDART';
       default: return 'TACTICAL STRIKE 4x4';
     }
   };
@@ -3282,13 +3485,15 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
     <div ref={containerRef} className="relative w-full h-full select-none overflow-hidden bg-slate-950">
       <canvas
         ref={canvasRef}
+        role="img"
+        aria-label="3D combat theater. Drive with WASD, arrow keys, or the on-screen joystick. Tap a target or press FIRE to launch the selected strike asset."
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onClick={handleCanvasClick}
         className={`w-full h-full block cursor-crosshair touch-none transition-all ${
           settings.postProcessing !== false
-            ? 'filter drop-shadow-[0_0_15px_rgba(245,158,11,0.2)] contrast-[108%] brightness-[104%]'
+            ? 'filter contrast-[108%] brightness-[104%]'
             : ''
         }`}
       />
@@ -3315,7 +3520,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
 
       {/* Target Diagnostic Tooltip */}
       {(settings.overlays?.targetHealthBars ?? true) && hoveredTarget && (
-        <div className="fixed top-16 right-4 pointer-events-none z-30 bg-slate-950/90 border border-slate-700/80 rounded-xl p-3 shadow-xl backdrop-blur-md max-w-xs animate-fade-in font-mono text-xs">
+        <div className="fixed top-20 right-3 sm:right-4 pointer-events-none z-30 bg-slate-950/90 border border-slate-700/80 rounded-xl p-3 shadow-xl backdrop-blur-md max-w-[calc(100vw-1.5rem)] sm:max-w-xs animate-fade-in font-mono text-xs">
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5 mb-1.5">
             <span className="font-bold text-amber-400">{hoveredTarget.name}</span>
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
@@ -3344,17 +3549,17 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       )}
 
       {/* FIXED VEHICLE DRIVING TELEMETRY HUD */}
-      <div className="fixed bottom-24 left-4 z-30 pointer-events-none flex flex-col gap-2">
-        <div className="bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 shadow-2xl flex items-center gap-4">
+      <div className="fixed bottom-[calc(10.5rem+env(safe-area-inset-bottom))] sm:bottom-[calc(6rem+env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] sm:left-[max(1rem,env(safe-area-inset-left))] z-30 pointer-events-none flex flex-col gap-2 max-w-[calc(100vw-1.5rem)]">
+        <div className="bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 shadow-2xl flex items-center gap-3 sm:gap-4">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-emerald-950/80 border border-emerald-600/40 text-emerald-400">
               <Gauge className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-[9px] uppercase font-bold text-amber-400 flex items-center gap-1.5">
+              <div className="text-[10px] uppercase font-bold text-amber-400 flex items-center gap-1.5">
                 <span>{activeVehInfo.name}</span>
-                {activeVehInfo.hasPlow && <span className="text-[8px] bg-red-950 text-red-400 px-1 rounded border border-red-700/50">PLOW</span>}
-                {activeVehInfo.hasGun && <span className="text-[8px] bg-sky-950 text-sky-400 px-1 rounded border border-sky-700/50">GUN</span>}
+                {activeVehInfo.hasPlow && <span className="text-[10px] bg-red-950 text-red-300 px-1 rounded border border-red-700/50">PLOW</span>}
+                {activeVehInfo.hasGun && <span className="text-[10px] bg-sky-950 text-sky-300 px-1 rounded border border-sky-700/50">GUN</span>}
               </div>
               <div className="text-lg font-black text-white">{hudSpeed} <span className="text-[10px] text-slate-400">KM/H</span></div>
             </div>
@@ -3367,7 +3572,7 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
               <span className={hullPct <= 30 ? 'text-red-400' : 'text-emerald-400'}>HULL</span>
               <span>{Math.max(0, Math.round(hullPct))}%</span>
             </div>
-            <div className="w-24 h-2 bg-slate-800 rounded-full overflow-hidden mt-1">
+            <div role="progressbar" aria-label="Hull integrity" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.round(hullPct))} className="w-20 sm:w-24 h-2 bg-slate-800 rounded-full overflow-hidden mt-1">
               <div
                 className={`h-full transition-all ${hullPct <= 30 ? 'bg-red-500' : hullPct <= 60 ? 'bg-amber-400' : 'bg-emerald-500'}`}
                 style={{ width: `${Math.max(0, Math.min(100, hullPct))}%` }}
@@ -3375,9 +3580,9 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
             </div>
           </div>
 
-          <div className="w-px h-8 bg-slate-800" />
+          <div className="hidden sm:block w-px h-8 bg-slate-800" />
 
-          <div>
+          <div className="hidden sm:block">
             <div className="text-[10px] uppercase font-bold text-slate-400 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1 text-sky-400"><Zap className="w-3 h-3" /> NITRO BOOST</span>
               <span>{hudBoostPct}%</span>
