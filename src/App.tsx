@@ -4,7 +4,6 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import confetti from 'canvas-confetti';
 import {
   CombatTheater,
   DestructibleTarget,
@@ -23,6 +22,7 @@ import {
   COMBAT_THEATERS,
   DEFAULT_GAME_SETTINGS,
   DEFAULT_VEHICLE_UPGRADES,
+  INITIAL_BLUEPRINTS,
   INITIAL_COMMANDER_DIRECTIVES,
   INITIAL_STRIKE_ASSETS,
   VEHICLE_CATALOG_ITEMS
@@ -32,7 +32,6 @@ import { generateTheaterTargets } from './utils/theaterGenerator';
 import { soundEngine } from './audio/soundEngine';
 import { BootSplashScreen } from './components/BootSplashScreen';
 import { TacticalTopBar } from './components/TacticalTopBar';
-import { Tactical3DScene } from './components/Tactical3DScene';
 import { CommanderBriefing } from './components/CommanderBriefing';
 import { VirtualJoystick } from './components/VirtualJoystick';
 import type { JoystickVector } from './components/VirtualJoystick';
@@ -45,10 +44,17 @@ import { setDoc, doc, onSnapshot, collection, query, orderBy, limit } from 'fire
 import { saveCampaignToCloud, loadCampaignFromCloud, CommanderAchievement } from './firebase/firestoreService';
 import {
   migrateMedals,
-  migrateSettings,
   migrateStrikeAssets,
-  migrateTheaterId,
-  migrateTheaters
+  migrateStrikeId,
+  migrateTheaters,
+  parseSavePayload,
+  sanitizeActiveTheaterId,
+  sanitizeBlueprints,
+  sanitizeCalibrations,
+  sanitizeCash,
+  sanitizeDirectives,
+  sanitizeSettings,
+  sanitizeVehicleUpgrades
 } from './utils/saveMigration';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { AchievementsModal } from './components/AchievementsModal';
@@ -57,6 +63,28 @@ import { isNativeApp } from './utils/platform';
 import { Radio } from 'lucide-react';
 
 const STORAGE_KEY = 'usa_commander_save_v2';
+const LEGACY_STORAGE_KEY = 'usa_commander_save_v1';
+// Same payload format as STORAGE_KEY, written best-effort after each
+// successful primary write so a corrupted primary slot can fall back to the
+// last good save instead of defaults. Removed on reset so it cannot
+// resurrect erased progress.
+const BACKUP_STORAGE_KEY = 'usa_commander_save_v2_backup';
+// A primary payload that fails to parse is quarantined here (never loaded
+// automatically) instead of being silently overwritten by defaults.
+const CORRUPT_STORAGE_KEY = 'usa_commander_save_v2_corrupt';
+
+// Code-split: three.js + the 3D scene (~627 KB min) load only on deploy,
+// not on the title screen. Prefetched at idle below so deploy stays instant.
+const load3DScene = () => import('./components/Tactical3DScene');
+const Tactical3DScene = React.lazy(() =>
+  load3DScene().then((m) => ({ default: m.Tactical3DScene }))
+);
+
+// Confetti is victory-only; keep it out of the startup bundle.
+type ConfettiOptions = import('canvas-confetti').Options;
+const fireConfetti = (opts: ConfettiOptions) => {
+  void import('canvas-confetti').then((m) => m.default(opts)).catch(() => {});
+};
 
 export default function App() {
   // Game States
@@ -100,6 +128,28 @@ export default function App() {
     depletedUranium: false
   });
   const consecutiveHitsRef = useRef<number>(0);
+  // Save hydration gate: the autosave effect must not write until the stored
+  // save has been loaded and applied. Without this, the mount-time autosave
+  // wrote fresh defaults over the stored save and only the follow-up render
+  // wrote the loaded progress back — a kill/crash in between erased it.
+  const [saveHydrated, setSaveHydrated] = useState<boolean>(false);
+  const saveHydratedRef = useRef<boolean>(false);
+  const hadLocalSaveRef = useRef<boolean>(false);
+  const localSavedAtRef = useRef<number>(0);
+  const lastSavedPayloadRef = useRef<string>('');
+  const saveErrorWarnedRef = useRef<boolean>(false);
+  const cloudAppliedForRef = useRef<string>('');
+
+  // Warm the 3D scene chunk while the title screen is up.
+  useEffect(() => {
+    const preload = () => { void load3DScene().catch(() => {}); };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(preload, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preload, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
 
   // Real-time Chat Sync Effect
   useEffect(() => {
@@ -139,41 +189,7 @@ export default function App() {
   const [flaresCount, setFlaresCount] = useState<number>(5);
   const [flaresActive, setFlaresActive] = useState<boolean>(false);
 
-  const [blueprints, setBlueprints] = useState<BlueprintItem[]>([
-    {
-      id: 'kinetic_rod',
-      name: 'Orbital Kinetic Rod (Thor\'s Hammer)',
-      codename: 'PROJECT THOR',
-      fragmentsRequired: 3,
-      currentFragments: 1,
-      crafted: false,
-      description: 'Hypersonic tungsten pole dropped from low orbit creating massive seismic shockwaves.',
-      icon: 'zap',
-      specialType: 'orbital_rod'
-    },
-    {
-      id: 'emp_pulse_truck',
-      name: 'Mobile EMP Generator Vehicle',
-      codename: 'PROJECT ZEUS',
-      fragmentsRequired: 2,
-      currentFragments: 1,
-      crafted: false,
-      description: 'Electromagnetic blast truck that permanently disables hostile defenses and patrol convoys.',
-      icon: 'shield',
-      specialType: 'emp_pulse'
-    },
-    {
-      id: 'railgun_tank',
-      name: 'Hypersonic Railgun Super-Tank',
-      codename: 'PROJECT ODIN',
-      fragmentsRequired: 4,
-      currentFragments: 2,
-      crafted: false,
-      description: 'Electromagnetic plasma tank firing 120mm solid Sabot rounds through all concrete megastructures.',
-      icon: 'crosshair',
-      specialType: 'railgun_tank'
-    }
-  ]);
+  const [blueprints, setBlueprints] = useState<BlueprintItem[]>(INITIAL_BLUEPRINTS);
 
   // Modals
   const [hangarOpen, setHangarOpen] = useState<boolean>(false);
@@ -244,83 +260,193 @@ export default function App() {
 
     const unsub = onAuthStateChanged(auth, async (user) => {
       setAuthUser(user);
-      if (user) {
-        addCombatLog(`Authenticated as Commander ${user.displayName || user.email}`);
-        const cloudData = await loadCampaignFromCloud(user.uid);
-        if (cloudData) {
-          if (cloudData.cash !== undefined) setCash(cloudData.cash);
-          if (cloudData.totalDevastationCash !== undefined)
-            setTotalDevastationCash(cloudData.totalDevastationCash);
-          if (cloudData.activeTheaterId) setActiveTheaterId(migrateTheaterId(cloudData.activeTheaterId));
-          const cloudMedals = migrateMedals(cloudData.achievements);
-          if (cloudMedals) setUnlockedMedals(cloudMedals);
-          addCombatLog('Restored campaign progress and medals from Firebase Cloud Save.');
+      if (!user) return;
+      addCombatLog(`Authenticated as Commander ${user.displayName || user.email}`);
+      // Apply a cloud save at most once per account per session: auth state
+      // re-fires (token refresh, sign-in UI), and each re-application used to
+      // roll local progress back to the last manual sync.
+      if (cloudAppliedForRef.current === user.uid) return;
+      cloudAppliedForRef.current = user.uid;
+      const cloudData = await loadCampaignFromCloud(user.uid).catch(() => null);
+      if (!cloudData) { cloudAppliedForRef.current = ''; return; }
+      if (!saveHydratedRef.current) return;
+      // Never roll back a newer local save. Cloud wins only when there was
+      // no local save at startup (fresh device restore) or its timestamp is
+      // strictly newer than the local save's. Legacy local saves have no
+      // timestamp, so they are treated as newer than any cloud copy.
+      const cloudSavedAt = Date.parse(cloudData.updatedAt || '');
+      const cloudIsNewer =
+        !hadLocalSaveRef.current ||
+        (Number.isFinite(cloudSavedAt) &&
+          localSavedAtRef.current > 0 &&
+          cloudSavedAt > localSavedAtRef.current);
+      if (!cloudIsNewer) {
+        addCombatLog('Local save is newer than cloud save; keeping local progress.');
+        return;
+      }
+      setCash((prev) => sanitizeCash(cloudData.cash, prev));
+      setTotalDevastationCash((prev) => sanitizeCash(cloudData.totalDevastationCash, prev));
+      if (cloudData.activeTheaterId) {
+        setActiveTheaterId(sanitizeActiveTheaterId(cloudData.activeTheaterId, COMBAT_THEATERS));
+      }
+      // unlockedWeapons was written to the cloud but never restored.
+      if (Array.isArray(cloudData.unlockedWeapons)) {
+        const unlockedIds = new Set(
+          cloudData.unlockedWeapons
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => migrateStrikeId(id))
+        );
+        setStrikeAssets((prev) =>
+          prev.map((a) => (unlockedIds.has(a.id) && !a.unlocked ? { ...a, unlocked: true } : a))
+        );
+        if (typeof cloudData.selectedAssetId === 'string' && unlockedIds.has(migrateStrikeId(cloudData.selectedAssetId))) {
+          setSelectedAssetId(migrateStrikeId(cloudData.selectedAssetId));
         }
       }
+      const cloudMedals = migrateMedals(cloudData.achievements);
+      if (cloudMedals) {
+        // Merge, never shrink: a medal earned locally since the last sync
+        // must not disappear because an older cloud copy was restored.
+        setUnlockedMedals((prev) => {
+          const seen = new Set(prev.map((m) => m.id));
+          return [...prev, ...cloudMedals.filter((m) => !seen.has(m.id))];
+        });
+      }
+      addCombatLog('Restored campaign progress and medals from Firebase Cloud Save.');
     });
 
     return () => unsub();
   }, [addCombatLog]);
 
-  // Load local save on startup with robust deep-merge fallback
+  // Load local save on startup. Slots are tried in order — primary, backup,
+  // legacy v1 — and a slot that fails to parse no longer shadows a good one
+  // behind it (previously a corrupt v2 hid a valid v1 and was then
+  // overwritten with defaults). Every field is sanitized/merged over the
+  // current defaults in saveMigration.ts, so one damaged field degrades to
+  // its default instead of crashing or poisoning the whole save.
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('usa_commander_save_v2') || localStorage.getItem('usa_commander_save_v1');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.cash !== undefined) setCash(parsed.cash);
-        if (parsed.totalDevastationCash !== undefined)
-          setTotalDevastationCash(parsed.totalDevastationCash);
+      const rawPrimary = (() => { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })();
+      let parsed = parseSavePayload(rawPrimary);
+      if (!parsed && rawPrimary) {
+        // Quarantine the unreadable payload for possible recovery instead of
+        // destroying it with the first autosave.
+        try { localStorage.setItem(CORRUPT_STORAGE_KEY, rawPrimary); } catch { /* best effort */ }
+      }
+      if (!parsed) {
+        try { parsed = parseSavePayload(localStorage.getItem(BACKUP_STORAGE_KEY)); } catch { /* ignore */ }
+      }
+      if (!parsed) {
+        try { parsed = parseSavePayload(localStorage.getItem(LEGACY_STORAGE_KEY)); } catch { /* ignore */ }
+      }
+      if (parsed) {
+        hadLocalSaveRef.current = true;
+        const savedAt = typeof parsed.savedAt === 'string' ? Date.parse(parsed.savedAt) : NaN;
+        localSavedAtRef.current = Number.isFinite(savedAt) ? savedAt : 0;
+
+        setCash((prev) => sanitizeCash(parsed.cash, prev));
+        setTotalDevastationCash((prev) => sanitizeCash(parsed.totalDevastationCash, prev));
+
         const savedAssets = migrateStrikeAssets(parsed.strikeAssets);
         if (savedAssets) setStrikeAssets(savedAssets);
-        const savedTheaters = migrateTheaters(parsed.theaters);
-        if (savedTheaters) setTheaters(savedTheaters);
-        if (parsed.activeTheaterId) setActiveTheaterId(migrateTheaterId(parsed.activeTheaterId));
+
+        const savedTheaters = migrateTheaters(parsed.theaters) ?? COMBAT_THEATERS;
+        setTheaters(savedTheaters);
+        setActiveTheaterId(sanitizeActiveTheaterId(parsed.activeTheaterId, savedTheaters));
+
         const savedMedals = migrateMedals(parsed.unlockedMedals);
         if (savedMedals) setUnlockedMedals(savedMedals);
 
-        // Safe merge settings so overlays is NEVER undefined
-        const mergedSettings: GameSettings = {
-          ...DEFAULT_GAME_SETTINGS,
-          ...migrateSettings<GameSettings>(parsed.settings),
-          overlays: {
-            ...DEFAULT_GAME_SETTINGS.overlays,
-            ...(parsed.settings?.overlays || {})
-          }
-        };
-        setSettings(mergedSettings);
+        setSettings(sanitizeSettings(parsed.settings));
+        setVehicleUpgrades(sanitizeVehicleUpgrades(parsed.vehicleUpgrades));
 
-        // Safe merge vehicle upgrades
-        if (parsed.vehicleUpgrades) {
-          setVehicleUpgrades({
-            ...DEFAULT_VEHICLE_UPGRADES,
-            ...parsed.vehicleUpgrades
-          });
+        // Additive fields (absent in older saves -> defaults; ignored by
+        // older builds). These used to reset every reload while their cash
+        // costs/bonuses stayed persisted: paid calibrations vanished,
+        // crafted blueprints became craftable again, claimed directive
+        // bounties could be re-earned.
+        setDirectives(sanitizeDirectives(parsed.directives));
+        const savedDirectiveIndex = parsed.activeDirectiveIndex;
+        if (typeof savedDirectiveIndex === 'number' && Number.isFinite(savedDirectiveIndex)) {
+          setActiveDirectiveIndex(
+            Math.min(INITIAL_COMMANDER_DIRECTIVES.length - 1, Math.max(0, Math.floor(savedDirectiveIndex)))
+          );
+        }
+        setBlueprints(sanitizeBlueprints(parsed.blueprints));
+        setCalibrations(sanitizeCalibrations(parsed.calibrations));
+        if (
+          typeof parsed.selectedAssetId === 'string' &&
+          (savedAssets ?? INITIAL_STRIKE_ASSETS).some((a) => a.id === parsed.selectedAssetId && a.unlocked)
+        ) {
+          setSelectedAssetId(parsed.selectedAssetId);
         }
       }
     } catch {
-      // Local fallback
+      // Sanitizers are total functions; this only guards storage access.
+    } finally {
+      saveHydratedRef.current = true;
+      setSaveHydrated(true);
     }
   }, []);
 
-  // Save state on key changes
+  // Save state on key changes. Format is the existing flat v2 object;
+  // savedAt/directives/blueprints/calibrations/selectedAssetId are additive
+  // fields older builds ignore. Transient cooldowns are persisted as 0 so
+  // the 250ms cooldown tick does not churn localStorage 4x/second.
   const saveStateLocally = useCallback(() => {
+    if (!saveHydrated) return;
+    const payload = {
+      cash,
+      totalDevastationCash,
+      strikeAssets: strikeAssets.map((a) => (a.currentCooldown === 0 ? a : { ...a, currentCooldown: 0 })),
+      vehicleUpgrades,
+      theaters,
+      settings,
+      activeTheaterId,
+      unlockedMedals,
+      directives,
+      activeDirectiveIndex,
+      blueprints,
+      calibrations,
+      selectedAssetId,
+      // Additive version marker for future migrations; older builds ignore
+      // it (and drop it if they re-save, without touching core fields).
+      saveVersion: 2,
+      savedAt: new Date().toISOString()
+    };
+    // Compare without savedAt so an unchanged state writes nothing.
+    const fingerprint = JSON.stringify({ ...payload, savedAt: '' });
+    if (fingerprint === lastSavedPayloadRef.current) return;
+    const serialized = JSON.stringify(payload);
     try {
-      const payload = {
-        cash,
-        totalDevastationCash,
-        strikeAssets,
-        vehicleUpgrades,
-        theaters,
-        settings,
-        activeTheaterId,
-        unlockedMedals
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(STORAGE_KEY, serialized);
     } catch {
-      // Storage quota fallback
+      // Quota/private-mode: free the backup slot and retry the primary once
+      // before giving up, and tell the player once instead of failing
+      // silently until their progress is gone next launch.
+      try {
+        localStorage.removeItem(BACKUP_STORAGE_KEY);
+        localStorage.setItem(STORAGE_KEY, serialized);
+      } catch {
+        if (!saveErrorWarnedRef.current) {
+          saveErrorWarnedRef.current = true;
+          addCombatLog('⚠️ SAVE FAILED: device storage is full or blocked. Progress will not persist.');
+        }
+        return;
+      }
     }
-  }, [cash, totalDevastationCash, strikeAssets, vehicleUpgrades, theaters, settings, activeTheaterId, unlockedMedals]);
+    lastSavedPayloadRef.current = fingerprint;
+    saveErrorWarnedRef.current = false;
+    // Best-effort backup of the last good payload; also retire the legacy
+    // v1 slot now that v2 holds the migrated save, so a stale v1 can never
+    // resurrect pre-migration progress.
+    try { localStorage.setItem(BACKUP_STORAGE_KEY, serialized); } catch { /* primary already saved */ }
+    try { localStorage.removeItem(LEGACY_STORAGE_KEY); } catch { /* ignore */ }
+  }, [
+    saveHydrated, cash, totalDevastationCash, strikeAssets, vehicleUpgrades, theaters,
+    settings, activeTheaterId, unlockedMedals, directives, activeDirectiveIndex,
+    blueprints, calibrations, selectedAssetId, addCombatLog
+  ]);
 
   useEffect(() => {
     saveStateLocally();
@@ -363,7 +489,7 @@ export default function App() {
 
       addCombatLog(`🎖️ MEDAL AWARDED: [${title}] successfully registered in Commander Profile!`);
       soundEngine.playRadioClick();
-      confetti({ particleCount: 150, spread: 80, colors: ['#f59e0b', '#fbbf24', '#f59e0b'] });
+      fireConfetti({ particleCount: 150, spread: 80, colors: ['#f59e0b', '#fbbf24', '#f59e0b'] });
 
       // Auto save updated save profile to Firebase
       if (auth.currentUser) {
@@ -413,7 +539,7 @@ export default function App() {
     const bonus = Math.round(activeTheater.totalCityValue * 0.1);
     setCash((c) => c + bonus);
     setTotalDevastationCash((c) => c + bonus);
-    confetti({ particleCount: 180, spread: 90, origin: { y: 0.6 } });
+    fireConfetti({ particleCount: 180, spread: 90, origin: { y: 0.6 } });
     soundEngine.playVictoryFanfare();
     addCombatLog(`THEATER PACIFIED: ${activeTheater.name}. Victory bonus +$${bonus.toLocaleString()}.`);
     setTimeout(() => triggerUnlockMedal('destruction_100', '100% Destruction', '🏆'), 400);
@@ -421,15 +547,19 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destructionPct, inGame, targets.length, activeTheaterId]);
 
-  // Pause with Esc / P while deployed.
+  // Pause with Esc / P while deployed — but never while typing in a field
+  // (chat) or while a modal owns Escape, or P/Esc would pause behind it.
+  const anyModalOpen = hangarOpen || theaterModalOpen || settingsOpen || achievementsOpen || howToOpen || victoryOpen || vehicleDestroyed;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!inGame) return;
+      if (!inGame || anyModalOpen) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.key === 'Escape' || e.key.toLowerCase() === 'p') setPaused((v) => !v);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [inGame]);
+  }, [inGame, anyModalOpen]);
 
   const closeHowTo = () => {
     setHowToOpen(false);
@@ -459,8 +589,9 @@ export default function App() {
   // Cooldown timer loop
   useEffect(() => {
     const interval = setInterval(() => {
-      setStrikeAssets((prevAssets) =>
-        prevAssets.map((asset) => {
+      setStrikeAssets((prevAssets) => {
+        if (!prevAssets.some((asset) => asset.currentCooldown > 0)) return prevAssets;
+        return prevAssets.map((asset) => {
           if (asset.currentCooldown > 0) {
             return {
               ...asset,
@@ -468,8 +599,8 @@ export default function App() {
             };
           }
           return asset;
-        })
-      );
+        });
+      });
     }, 250);
 
     return () => clearInterval(interval);
@@ -556,7 +687,7 @@ export default function App() {
 
       // Check if theater 100% neutralized
       if (destructionPct >= 99) {
-        confetti({ particleCount: 140, spread: 80, origin: { y: 0.6 } });
+        fireConfetti({ particleCount: 140, spread: 80, origin: { y: 0.6 } });
         addCombatLog(`THEATER FULLY PACIFIED. Complete military victory in ${activeTheater.name}!`);
       }
     },
@@ -727,7 +858,7 @@ export default function App() {
         }, 1100);
 
         if (destructionPct >= 99) {
-          confetti({ particleCount: 140, spread: 80, origin: { y: 0.6 } });
+          fireConfetti({ particleCount: 140, spread: 80, origin: { y: 0.6 } });
           addCombatLog(`THEATER FULLY PACIFIED. Total military victory in ${activeTheater.name}!`);
           setTimeout(() => triggerUnlockMedal('destruction_100', '100% Destruction', '🏆'), 400);
         }
@@ -811,14 +942,14 @@ export default function App() {
     if (!bp || bp.currentFragments < bp.fragmentsRequired || bp.crafted) return;
 
     soundEngine.playCashEarned();
-    confetti({ particleCount: 100, spread: 70 });
+    fireConfetti({ particleCount: 100, spread: 70 });
 
     setBlueprints((prev) =>
       prev.map((b) => (b.id === blueprintId ? { ...b, crafted: true } : b))
     );
 
     if (bp.specialType === 'orbital_rod') {
-      setStrikeAssets((prev) => [
+      setStrikeAssets((prev) => prev.some((a) => a.id === 'thor_kinetic_rod') ? prev : [
         ...prev,
         {
           id: 'thor_kinetic_rod',
@@ -867,7 +998,7 @@ export default function App() {
     setCash((prev) => prev + dir.cashBonus);
     setTotalDevastationCash((prev) => prev + dir.cashBonus);
     soundEngine.playCashEarned();
-    confetti({ particleCount: 80, spread: 60 });
+    fireConfetti({ particleCount: 80, spread: 60 });
     addCombatLog(`CLAIMED HQ bounty +$${dir.cashBonus.toLocaleString()} from the Commander!`);
 
     setDirectives((prev) =>
@@ -963,14 +1094,15 @@ export default function App() {
       prev.map((a) => (a.id === assetId ? { ...a, unlocked: true } : a))
     );
 
-    confetti({ particleCount: 60, spread: 50 });
-    addCombatLog(`UNLOCKED Strategic Asset: ${asset.name} (${asset.code})!`);
+    setSelectedAssetId(assetId);
+    fireConfetti({ particleCount: 60, spread: 50 });
+    addCombatLog(`UNLOCKED Strategic Asset: ${asset.name} (${asset.code})! Selected as active strike asset.`);
   };
 
   // Vehicle Switch & Purchase Handlers
   const handleSelectVehicle = (vehicleId: VehicleModelType) => {
     setVehicleUpgrades((prev) => ({ ...prev, activeVehicleId: vehicleId }));
-    addCombatLog(`Active combat vehicle switched to ${vehicleId.toUpperCase()}`);
+    addCombatLog(`Active combat vehicle switched to ${VEHICLE_CATALOG_ITEMS.find((v) => v.id === vehicleId)?.name ?? vehicleId}`);
   };
 
   const handleUnlockVehicle = (vehicleId: VehicleModelType, cost: number) => {
@@ -981,8 +1113,8 @@ export default function App() {
       unlockedVehicles: [...prev.unlockedVehicles, vehicleId],
       activeVehicleId: vehicleId
     }));
-    confetti({ particleCount: 75, spread: 65 });
-    addCombatLog(`Acquired new combat vehicle: ${vehicleId.toUpperCase()}!`);
+    fireConfetti({ particleCount: 75, spread: 65 });
+    addCombatLog(`Acquired new combat vehicle: ${VEHICLE_CATALOG_ITEMS.find((v) => v.id === vehicleId)?.name ?? vehicleId}!`);
   };
 
   const handleUpgradeVehiclePart = (
@@ -999,19 +1131,52 @@ export default function App() {
     addCombatLog(`Upgraded vehicle ${part} to Tier ${((vehicleUpgrades[`${part}Level` as keyof VehicleUpgradeState] as number) || 0) + 1}!`);
   };
 
-  // Reset Progress
+  // Reset Progress: erase every persisted field, not just cash/assets.
+  // Medals, settings, blueprints, calibrations and directive progress used
+  // to survive a "reset" (and were immediately re-saved), and the backup /
+  // legacy slots must go too or they would resurrect the erased save.
   const handleResetProgress = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem('usa_commander_save_v1');
+    // Erase every locally stored key, matching the privacy policy's
+    // Reset Data claim (save, backup, legacy save, corrupt quarantine,
+    // and the how-to-seen flag). Each removal is guarded so blocked
+    // storage cannot abort the state reset below.
+    for (const key of [STORAGE_KEY, BACKUP_STORAGE_KEY, LEGACY_STORAGE_KEY, CORRUPT_STORAGE_KEY, 'usa_commander_seen_howto']) {
+      try { localStorage.removeItem(key); } catch { /* storage blocked: state reset below still applies */ }
+    }
+    lastSavedPayloadRef.current = '';
     setCash(150000);
     setTotalDevastationCash(0);
     setStrikeAssets(INITIAL_STRIKE_ASSETS);
     setVehicleUpgrades(DEFAULT_VEHICLE_UPGRADES);
     setTheaters(COMBAT_THEATERS);
+    setSettings(DEFAULT_GAME_SETTINGS);
+    setUnlockedMedals([]);
     setDirectives(INITIAL_COMMANDER_DIRECTIVES);
+    setActiveDirectiveIndex(0);
+    setBlueprints(INITIAL_BLUEPRINTS);
+    setCalibrations({ napalmPools: false, depletedUranium: false });
+    setSelectedAssetId('f16_strafe');
     setActiveTheaterId('metropolis_alpha');
     setTargets(generateTheaterTargets(COMBAT_THEATERS[0]));
+    setHull(maxHullFor(VEHICLE_CATALOG_ITEMS, DEFAULT_VEHICLE_UPGRADES));
+    setVehicleDestroyed(false);
+    victoryAwardedRef.current = '';
     addCombatLog('War campaign progress has been reset to defaults.');
+    // Web only: overwrite the cloud copy with the reset state so signing in
+    // again cannot resurrect the erased progress. Native has no account
+    // (auth.currentUser is null in the stub) and skips this.
+    if (auth.currentUser) {
+      saveCampaignToCloud({
+        userId: auth.currentUser.uid,
+        cash: 150000,
+        totalDevastationCash: 0,
+        selectedAssetId: 'f16_strafe',
+        activeTheaterId: 'metropolis_alpha',
+        unlockedWeapons: INITIAL_STRIKE_ASSETS.filter((a) => a.unlocked).map((a) => a.id),
+        achievements: [],
+        updatedAt: new Date().toISOString()
+      }).catch(() => addCombatLog('⚠️ Cloud save could not be reset; it may restore old progress on sign-in.'));
+    }
   };
 
   // Startup AAA Title Screen
@@ -1050,6 +1215,8 @@ export default function App() {
           onUpgradeVehiclePart={handleUpgradeVehiclePart}
           calibrations={calibrations}
           onToggleCalibration={handleToggleCalibration}
+        selectedAssetId={selectedAssetId}
+        onSelectAsset={setSelectedAssetId}
         />
 
         <TheaterSelectorModal
@@ -1112,10 +1279,12 @@ export default function App() {
         isFlightMode={isFlightMode}
         onToggleFlightMode={() => setIsFlightMode((prev) => !prev)}
         isAerialVehicle={['helicopter', 'a10_jet', 'b2_bomber', 'ac130', 'sr72_orbital'].includes(vehicleUpgrades.activeVehicleId)}
+        onPause={() => setPaused(true)}
       />
 
       {/* FULLSCREEN 3D VIEWPORT */}
       <main className="absolute inset-0 w-full h-full overflow-hidden">
+        <React.Suspense fallback={<div className="absolute inset-0 flex items-center justify-center bg-[#060911] font-mono text-xs tracking-widest text-slate-400">LOADING THEATER…</div>}>
         <Tactical3DScene
           theater={activeTheater}
           targets={targets}
@@ -1139,13 +1308,14 @@ export default function App() {
           onReticleMove={(x, z) => setReticlePos({ x, z })}
           onPlayerHit={handlePlayerHit}
           hullPct={(hull / maxHull) * 100}
-          inputLocked={vehicleDestroyed || paused || victoryOpen}
+          inputLocked={vehicleDestroyed || paused || victoryOpen || hangarOpen || theaterModalOpen || settingsOpen || achievementsOpen || howToOpen}
           respawnToken={respawnToken}
         />
+        </React.Suspense>
 
         {vehicleDestroyed && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm pointer-events-auto"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/70 backdrop-blur-sm pointer-events-auto"
             role="dialog"
             aria-modal="true"
             aria-labelledby="destroyed-title"
@@ -1169,13 +1339,13 @@ export default function App() {
               >
                 Redeploy
               </button>
-              <p className="mt-3 text-[10px] text-slate-500">Tip: armor upgrades in the Hangar raise your hull. Keep moving and pop flares against SAMs.</p>
+              <p className="mt-3 text-[10px] text-slate-400">Tip: armor upgrades in the Hangar raise your hull. Keep moving and pop flares against SAMs.</p>
             </div>
           </div>
         )}
 
         {/* FIXED FLOATING COMMANDER BRIEFING DRAWER */}
-        <div className="fixed top-14 left-3 sm:left-4 z-30 max-w-[290px] sm:max-w-sm w-full pointer-events-auto">
+        <div className="fixed top-[calc(4.75rem+env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] sm:left-[max(1rem,env(safe-area-inset-left))] z-30 max-w-[min(290px,calc(100vw-1.5rem))] sm:max-w-sm w-full pointer-events-auto">
           <CommanderBriefing
             directive={currentDirective}
             onClaimBonus={handleClaimDirectiveBonus}
@@ -1204,11 +1374,13 @@ export default function App() {
         {/* TACTICAL CHAT (web only; disabled in the Play build) */}
         {!nativeApp && (<>
         <button
+          aria-label={chatOpen ? 'Close tactical chat' : 'Open tactical chat'}
+          aria-expanded={chatOpen}
           onClick={() => {
             setChatOpen((prev) => !prev);
             soundEngine.playRadioClick();
           }}
-          className="fixed left-3 sm:left-4 top-[240px] z-30 w-11 h-11 sm:w-12 sm:h-11 rounded-xl bg-slate-950/80 border border-cyan-500/40 hover:border-cyan-400 text-cyan-400 hover:bg-slate-900/90 shadow-[0_0_15px_rgba(6,182,212,0.15)] backdrop-blur-md flex items-center justify-center cursor-pointer transition-all active:scale-95 pointer-events-auto"
+          className="fixed left-[max(0.75rem,env(safe-area-inset-left))] sm:left-[max(1rem,env(safe-area-inset-left))] top-[min(300px,52dvh)] z-30 w-11 h-11 sm:w-12 sm:h-11 rounded-xl bg-slate-950/80 border border-cyan-500/40 hover:border-cyan-400 text-cyan-400 hover:bg-slate-900/90 shadow-[0_0_15px_rgba(6,182,212,0.15)] backdrop-blur-md flex items-center justify-center cursor-pointer transition-all active:scale-95 pointer-events-auto"
           title="Open Tactical Trans-Comms Chat"
         >
           <div className="relative">
@@ -1217,9 +1389,9 @@ export default function App() {
           </div>
         </button>
 
-        {/* NATO CHAT SLIDING PANEL */}
+        {/* CHAT SLIDING PANEL (web only) */}
         {chatOpen && (
-          <div className="fixed left-3 sm:left-4 top-[305px] z-30 max-w-[290px] sm:max-w-sm w-full bg-slate-950/90 border border-slate-700/80 rounded-2xl shadow-[0_15px_30px_rgba(0,0,0,0.85)] backdrop-blur-xl flex flex-col overflow-hidden max-h-[360px] animate-fade-in pointer-events-auto">
+          <div className="fixed left-[max(0.75rem,env(safe-area-inset-left))] sm:left-[max(1rem,env(safe-area-inset-left))] top-[min(355px,60dvh)] z-30 max-w-[min(290px,calc(100vw-1.5rem))] sm:max-w-sm w-full bg-slate-950/90 border border-slate-700/80 rounded-2xl shadow-[0_15px_30px_rgba(0,0,0,0.85)] backdrop-blur-xl flex flex-col overflow-hidden max-h-[min(360px,38dvh)] animate-fade-in pointer-events-auto">
             {/* Header */}
             <div className="bg-slate-900/90 px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
@@ -1230,7 +1402,8 @@ export default function App() {
               </div>
               <button
                 onClick={() => setChatOpen(false)}
-                className="text-[10px] font-bold font-mono text-slate-500 hover:text-slate-300 uppercase cursor-pointer"
+                aria-label="Hide tactical chat"
+                className="min-h-11 px-2 text-[11px] font-bold font-mono text-slate-300 hover:text-white uppercase cursor-pointer"
               >
                 [HIDE]
               </button>
@@ -1239,7 +1412,7 @@ export default function App() {
             {/* Messages Feed */}
             <div className="flex-1 p-3 overflow-y-auto space-y-2.5 max-h-[240px] font-mono text-[10px]">
               {coopMessages.length === 0 ? (
-                <div className="text-center text-slate-600 py-6 italic">
+                <div className="text-center text-slate-400 py-6 italic">
                   No active comms. Awaiting coordinates transmission...
                 </div>
               ) : (
@@ -1247,7 +1420,7 @@ export default function App() {
                   <div key={msg.id || idx} className="bg-slate-900/40 p-2 rounded border border-slate-800/60">
                     <div className="flex justify-between items-center text-[9px] text-cyan-500 font-bold mb-1">
                       <span>CDR: {msg.commanderName}</span>
-                      <span className="text-slate-500">
+                      <span className="text-slate-400">
                         {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
@@ -1260,18 +1433,19 @@ export default function App() {
             {/* Input Form */}
             <form onSubmit={handleSendChatMessage} className="p-2.5 bg-slate-900/80 border-t border-slate-800 flex gap-2">
               <input
+                aria-label="Chat message"
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 maxLength={140}
                 placeholder={auth.currentUser ? "Transmit coordinates..." : "Sign in to broadcast..."}
                 disabled={!auth.currentUser}
-                className="flex-1 px-3 py-1.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500/70 disabled:opacity-40"
+                className="flex-1 min-h-11 min-w-0 px-3 py-2 rounded bg-slate-950 border border-slate-800 text-sm sm:text-xs font-mono text-slate-100 placeholder-slate-400 focus:outline-none focus:border-cyan-500/70 disabled:opacity-40"
               />
               <button
                 type="submit"
                 disabled={!auth.currentUser || !chatInput.trim()}
-                className="px-3.5 py-1.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-400 font-bold font-mono text-[10px] hover:bg-cyan-900/60 active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="min-h-11 px-3.5 py-2 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-400 font-bold font-mono text-[10px] hover:bg-cyan-900/60 active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
               >
                 TX
               </button>
@@ -1294,29 +1468,31 @@ export default function App() {
       </main>
 
       {paused && !vehicleDestroyed && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="paused-title">
-          <div className="w-[min(92vw,360px)] rounded-2xl border border-slate-700 bg-slate-950/95 p-6 text-center font-mono">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="paused-title">
+          <div className="w-[min(92vw,360px)] max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-950/95 p-6 text-center font-mono">
             <h2 id="paused-title" className="text-2xl font-black text-white">PAUSED</h2>
             <div className="mt-5 flex flex-col gap-2">
               <button onClick={() => setPaused(false)} autoFocus className="w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-black uppercase tracking-wider text-slate-950 hover:bg-amber-400 cursor-pointer">Resume</button>
-              <button onClick={() => setHowToOpen(true)} className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-amber-400 cursor-pointer">How to Play</button>
-              <button onClick={() => { setPaused(false); setInGame(false); }} className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-amber-400 cursor-pointer">Back to Title</button>
+              <button onClick={() => setHowToOpen(true)} className="w-full min-h-11 rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-amber-400 cursor-pointer">How to Play</button>
+              <button onClick={() => { const next = !isMuted; setIsMuted(next); soundEngine.setMute(next); }} aria-pressed={isMuted} className="w-full min-h-11 rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-amber-400 cursor-pointer">{isMuted ? 'Unmute Audio' : 'Mute Audio'}</button>
+              <button onClick={() => { setPaused(false); setAchievementsOpen(true); }} className="w-full min-h-11 rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-amber-400 cursor-pointer">Achievements</button>
+              <button onClick={() => { setPaused(false); setInGame(false); }} className="w-full min-h-11 rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-amber-400 cursor-pointer">Back to Title</button>
             </div>
-            <p className="mt-3 text-[10px] text-slate-500">Progress is saved on this device.</p>
+            <p className="mt-3 text-[10px] text-slate-400">Progress is saved on this device.</p>
           </div>
         </div>
       )}
 
       {victoryOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="victory-title" data-testid="theater-victory">
-          <div className="w-[min(92vw,380px)] rounded-2xl border border-emerald-600/60 bg-slate-950/95 p-6 text-center font-mono shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="victory-title" data-testid="theater-victory">
+          <div className="w-[min(92vw,380px)] max-h-[92dvh] overflow-y-auto rounded-2xl border border-emerald-600/60 bg-slate-950/95 p-6 text-center font-mono shadow-2xl">
             <div className="text-[10px] font-bold uppercase tracking-[0.3em] text-emerald-400">Theater pacified</div>
             <h2 id="victory-title" className="mt-2 text-2xl font-black text-white">VICTORY</h2>
             <p className="mt-3 text-xs leading-relaxed text-slate-300">{activeTheater.name} is 100% neutralized. Victory bonus of ${Math.round(activeTheater.totalCityValue * 0.1).toLocaleString()} added to your War Chest.</p>
             <div className="mt-5 flex flex-col gap-2">
               <button onClick={() => { setVictoryOpen(false); setTheaterModalOpen(true); }} autoFocus className="w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-black uppercase tracking-wider text-slate-950 hover:bg-emerald-400 cursor-pointer">Choose Next Theater</button>
-              <button onClick={() => { victoryAwardedRef.current = ''; setVictoryOpen(false); setTargets(generateTheaterTargets(activeTheater)); }} className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-emerald-400 cursor-pointer">New Sortie Here</button>
-              <button onClick={() => { setVictoryOpen(false); setInGame(false); }} className="w-full rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-emerald-400 cursor-pointer">Back to Title</button>
+              <button onClick={() => { victoryAwardedRef.current = ''; setVictoryOpen(false); setTargets(generateTheaterTargets(activeTheater)); }} className="w-full min-h-11 rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-emerald-400 cursor-pointer">New Sortie Here</button>
+              <button onClick={() => { setVictoryOpen(false); setInGame(false); }} className="w-full min-h-11 rounded-xl border border-slate-700 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 hover:border-emerald-400 cursor-pointer">Back to Title</button>
             </div>
           </div>
         </div>
@@ -1339,6 +1515,8 @@ export default function App() {
         onUpgradeVehiclePart={handleUpgradeVehiclePart}
         calibrations={calibrations}
         onToggleCalibration={handleToggleCalibration}
+        selectedAssetId={selectedAssetId}
+        onSelectAsset={setSelectedAssetId}
       />
 
       <TheaterSelectorModal

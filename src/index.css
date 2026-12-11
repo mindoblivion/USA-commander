@@ -250,6 +250,21 @@
   animation: bobbleHead 2s infinite ease-in-out;
 }
 
+/* Accessibility: visible keyboard focus everywhere (touch unaffected). */
+:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+/* The page itself is touch-action:none for driving; scrollable panels and
+   tab strips must still pan by touch, and must not chain to the page. */
+.overflow-y-auto { touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.overflow-x-auto { touch-action: pan-x; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* Comfortable touch targets for form controls in Settings. */
+input[type='range'] { min-height: 2.75rem; }
+input[type='checkbox'] { min-width: 1.5rem; min-height: 1.5rem; }
+
 /* Accessibility: honor reduced-motion for UI animation (3D scene unaffected). */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -257,4 +272,18 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Mobile optimization pass (2026-12-11): 360px floor.
+   - 9/10px HUD labels are unreadable on phones; floor them at 11px on
+     narrow screens (desktop density unchanged). Unlayered rules win over
+     Tailwind's layered utilities. */
+@media (max-width: 480px), (max-height: 480px) {
+  .text-\[9px\], .text-\[10px\] { font-size: 11px; line-height: 1.25; }
+  /* Settings checkboxes were 24px targets; the box grows and its row is
+     already a >=44px tap row via the label/row padding in SettingsModal. */
+  input[type='checkbox'] { min-width: 1.75rem; min-height: 1.75rem; width: 1.75rem; height: 1.75rem; }
+  /* Full-screen backdrop blur over the animated canvas is a per-frame
+     compositing cost on low-end GPUs; keep the tint, drop the blur. */
+  .backdrop-blur-xl, .backdrop-blur-md { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
