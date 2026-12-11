@@ -12,26 +12,38 @@ React: MIT. Firebase JS SDK: Apache-2.0 (web build only — stubbed out of
 the Android/Play build, see PLAY.md).
 Re-verify at release: `npm ls` + a license scan of the lockfile.
 
-### Whitelist status (Walter's CC0/CC BY/MIT/Apache/BSD/OFL rule)
-- ✅ **Lucide (lucide-react 0.546.0, ISC) — approved by Walter 2026-12-09.**
-  ISC is permissive (≈ MIT); keep the package license notice. This
-  approval is for Lucide only — it does not extend to the other 22 ISC
-  packages in the lockfile (notably `canvas-confetti` 1.9.4, which ships
-  in the bundle; the rest are transitive Capacitor/Vite/Firebase
-  tooling), which remain outside the whitelist pending a ruling.
-- ⚠️ **PENDING Walter ruling — MPL-2.0 (12 pkgs), 0BSD (1 pkg) and non-Lucide ISC (22 pkgs)** sit
-  outside the whitelist. Do not treat as approved; ruling needed before
-  store submission:
-  - MPL-2.0: `lightningcss` 1.32.0 + its 11 platform binaries
-    (`lightningcss-{android-arm64,darwin-arm64,darwin-x64,freebsd-x64,linux-arm-gnueabihf,linux-arm64-gnu,linux-arm64-musl,linux-x64-gnu,linux-x64-musl,win32-arm64-msvc,win32-x64-msvc}`),
-    pulled in by Tailwind CSS v4 (`@tailwindcss/vite` / `tailwindcss`).
-    Build-time only — no lightningcss code ships in the AAB; MPL-2.0 is
-    file-level copyleft on the unmodified library.
-  - 0BSD: `tslib` 2.9.1 (transitive runtime helper; 0BSD ≈ MIT without
-    the attribution clause).
-  - Also outside the whitelist, build-tooling only, for the record:
-    BlueOak-1.0.0 (11, glob/tar/rimraf tree via Capacitor CLI),
-    Unlicense (2), CC-BY-4.0 caniuse-lite data (1). None ship in the AAB.
+### Whitelist status (Walter's ruling, 2026-12-09)
+Approved for shipped code: CC0, CC BY, MIT, Apache-2.0, BSD, OFL, public
+domain, **ISC and 0BSD**. **MPL-2.0 is approved for build tools only** —
+no MPL code may ship in the game. CC BY-NC / NonCommercial / NoDerivatives /
+personal-use-only and GPL/AGPL are never allowed in the shipped game.
+
+- ✅ **ISC (23 pkgs)** — approved 2026-12-09, including shipped
+  `lucide-react` 0.546.0 and `canvas-confetti` 1.9.4. Keep the package
+  license notices; in-app attribution is in Settings > Compliance & Legal.
+- ✅ **0BSD (1 pkg)** — `tslib` 2.9.1, approved 2026-12-09.
+- ✅ **MPL-2.0 (12 pkgs), build-time only** — `lightningcss` 1.32.0 + its
+  11 platform binaries, pulled in by Tailwind CSS v4 (`@tailwindcss/vite` /
+  `tailwindcss`, listed under `dependencies`, which is why the lockfile does
+  not flag them `dev`). No lightningcss code ships in the AAB; it only
+  processes CSS at build time, unmodified. This is the approved MPL use.
+- ⚠️ **Build-tooling only, outside the approved list, for the record:**
+  BlueOak-1.0.0 (11, glob/tar/rimraf tree via Capacitor CLI), Unlicense
+  (2), CC-BY-4.0 caniuse-lite data (1). All are `dev`-flagged in the
+  lockfile and none ship in the AAB. They are permissive/public-domain-
+  equivalent, but they are not on the approved list — flagged for Walter
+  rather than silently treated as approved. Removing them means removing
+  the Capacitor CLI, so this is a ruling, not a code fix.
+- ✅ No GPL/AGPL/LGPL, CC BY-NC, ND or personal-use-only dependency anywhere
+  in the lockfile (re-scanned 2026-12-11, counts above unchanged).
+
+### What actually ships in the Android AAB
+React / React DOM / Three.js / Capacitor core+android (MIT), lucide-react +
+canvas-confetti (ISC), tslib (0BSD), plus AndroidX appcompat /
+coordinatorlayout / core-splashscreen (Apache-2.0) and cordova-android
+(Apache-2.0) from the Gradle build. Firebase (Apache-2.0) is web-only and
+stubbed out of the Android build. Everything else in the lockfile is
+build tooling. In-app attribution: Settings > Compliance & Legal.
 
 ## Assets — all original as of 2026-12-08 (unverified assets replaced)
 | Asset | Provenance | License status |
@@ -42,4 +54,4 @@ Re-verify at release: `npm ls` + a license scan of the lockfile.
 | Launcher icons (`mipmap-*/ic_launcher*.png`), splash screens (`drawable*/splash.jpg`, 11 files) | Regenerated 2026-12-08 from the new app icon / title key art above; splash converted PNG → JPG q85 and icons oxipng-optimized 2026-12-09. | **Original work**. |
 | Audio | Procedural WebAudio (`src/audio/soundEngine.ts`, incl. ram/hull-alarm/victory-fanfare cues added 2026-12-09) + speech synthesis | Original code; no sampled assets. |
 | Fonts | System stacks (remote Google Fonts removed 2026-12-08) | No bundled font files. |
-| Icons (lucide-react) | ISC — approved by Walter 2026-12-09 | OK; keep package license notices. |
+| Icons (lucide-react) | ISC — approved by Walter 2026-12-09 | OK; attributed in Settings > Compliance & Legal. |

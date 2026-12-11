@@ -1,24 +1,61 @@
 # Privacy Policy — USA Commander: Tactical Strike 3D
 
-_Last updated: 2026-12-08. Host this file at a public URL and enter that URL in Play Console. Replace the contact placeholder before publishing._
+_Effective date: December 8, 2026. Developer: Phatass. Contact:
+phatass731@gmail.com. Hosted at
+https://mindoblivion.github.io/game-privacy/usa-commander/ — enter that URL
+in Play Console. This file mirrors the hosted page; if they ever differ, the
+hosted page is what players see, so update both together._
 
-USA Commander: Tactical Strike 3D ("the game") is a fictional tactical action game.
+USA Commander: Tactical Strike 3D is a fictional tactical action game. This
+policy covers the Android version distributed through Google Play, and
+separately describes the optional web version.
 
 ## Android version (Google Play)
-- The Android version works fully offline. It has no user accounts and requests no Android permissions.
-- Game progress (War Chest, upgrades, unlocked theaters/weapons, medals and settings) is stored only on your device. Android auto-backup is disabled for this game, so the save is not copied to cloud backup either.
-- The game does not collect, transmit, sell or share personal data. It contains no advertising, no in-app purchases, no chat and no analytics or tracking SDKs.
-- To erase your data, use Settings → Compliance & Legal → Reset Data in the game, or uninstall the game / clear its app storage in Android settings.
+
+The Android version works fully offline. It does not collect, transmit,
+sell, or share personal data.
+
+- There are no user accounts, and the game requests no Android permissions.
+  It has no internet access, so it cannot send data from your device.
+- It contains no advertising, no in-app purchases, no chat, and no
+  analytics or tracking SDKs.
+- Game progress — War Chest, upgrades, unlocked theaters and weapons,
+  medals, and settings — is stored only on your device. Android auto-backup
+  is disabled for this game, so the save is not copied to cloud backup
+  either.
+
+## Deleting your data (Android)
+
+Use Settings > Compliance & Legal > Reset Data in the game, or clear the
+app's storage in Android Settings, or uninstall the game. There is no
+account and no server-side data for the Android version to delete, so no
+account-deletion URL applies to the Android version.
 
 ## Web version
-- The optional web version may offer Google sign-in for cloud save and a leaderboard. If you sign in, your Google account identifier, display name, email address, campaign progress and leaderboard score are stored in Google Firebase (Firestore) to provide those features. Chat messages you send on the web version are visible to other signed-in web players.
-- You can stop using the web version at any time. To request deletion of web cloud data, contact us at the address below.
+
+The optional web version may offer Google sign-in for cloud save and a
+leaderboard. If you sign in there, your Google account identifier, display
+name, email address, campaign progress, and leaderboard score are stored in
+Google Firebase (Firestore) to provide those features. Chat messages you
+send on the web version are visible to other signed-in web players.
+
+You can stop using the web version at any time. To request deletion of web
+cloud data, contact us at the address below.
 
 ## Children
-The game contains stylized cartoon military violence and is not directed at children.
+
+The game contains stylized cartoon military violence and is not directed at
+children. The Android version collects no information from anyone,
+including children.
+
+## Changes to this policy
+
+If this policy changes, the updated version will be posted at the same URL
+with a new date. If a future Android version adds features that collect
+data, this policy and the Google Play data safety section will be updated
+before that version is released.
 
 ## Contact
-[REPLACE: developer contact email]
 
-## Changes
-If this policy changes, the updated version will be posted at the same URL with a new date.
+Questions about this policy, or a request to delete web-version cloud data:
+phatass731@gmail.com
