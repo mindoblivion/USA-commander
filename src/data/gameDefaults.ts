@@ -1,5 +1,6 @@
-import { 
-  CombatTheater, 
+import {
+  BlueprintItem,
+  CombatTheater,
   GameSettings, 
   CommanderDirective, 
   StrikeAsset,
@@ -34,7 +35,7 @@ export const INITIAL_STRIKE_ASSETS: StrikeAsset[] = [
     name: 'VF-35 Stormhawk',
     code: 'STEALTH-09',
     category: 'Air Support',
-    description: 'Precision GPS laser-guided GB-31 guided bomb bomb with armor-piercing warhead.',
+    description: 'Precision satellite-guided GB-31 bomb with armor-piercing warhead.',
     baseDamage: 650,
     damage: 650,
     radius: 4.8,
@@ -52,7 +53,7 @@ export const INITIAL_STRIKE_ASSETS: StrikeAsset[] = [
   {
     id: 'ac130_spooky',
     name: 'AG-130 Gunship',
-    code: 'SPOOKY-44',
+    code: 'SPECTER-44',
     category: 'Heavy Munition',
     description: 'Circling death from above. Fires continuous 105mm howitzer shells across target.',
     baseDamage: 1400,
@@ -92,7 +93,7 @@ export const INITIAL_STRIKE_ASSETS: StrikeAsset[] = [
   {
     id: 'moab_bomb',
     name: 'GB-43 Colossus Bomb',
-    code: 'MOTHER-OF-ALL',
+    code: 'COLOSSUS-43',
     category: 'Heavy Munition',
     description: 'Massive ordnance air-blast bomb. Creates an overwhelming 360-degree thermobaric shockwave.',
     baseDamage: 7500,
@@ -423,7 +424,7 @@ export const VEHICLE_CATALOG_ITEMS: VehicleCatalogItem[] = [
     category: 'Heavy Armor',
     cost: 380000,
     unlocked: false,
-    description: '8-wheeled all-terrain assault vehicle packing a 105mm tank cannon and titanium frontal plow. High ram velocity on suburban streets.',
+    description: '8-wheeled all-terrain assault vehicle packing a 105mm tank cannon and titanium frontal plow. High ram velocity on fortified streets.',
     icon: 'shield',
     topSpeed: 68,
     ramPower: 2600,
@@ -434,12 +435,12 @@ export const VEHICLE_CATALOG_ITEMS: VehicleCatalogItem[] = [
   },
   {
     id: 'helicopter',
-    name: 'AH-64D Warhawk',
+    name: 'WG-64 Warhawk',
     codename: 'WARHAWK-STRIKE',
     category: 'Attack Helicopter',
     cost: 750000,
     unlocked: false,
-    description: 'Flies airborne above suburban rooftops and obstacles. Unleashes 30mm chain gun bursts and AG-114 Starfire laser missiles.',
+    description: 'Flies airborne above fortified rooftops and obstacles. Unleashes 30mm chain gun bursts and Starfire laser missiles.',
     icon: 'wind',
     topSpeed: 82,
     ramPower: 800,
@@ -450,7 +451,7 @@ export const VEHICLE_CATALOG_ITEMS: VehicleCatalogItem[] = [
   },
   {
     id: 'a10_jet',
-    name: 'A-10 Thunderhog',
+    name: 'VA-10 Thunderhog',
     codename: 'THUNDERHOG-BRRRRT',
     category: 'Close Air Support',
     cost: 1900000,
@@ -483,7 +484,7 @@ export const VEHICLE_CATALOG_ITEMS: VehicleCatalogItem[] = [
   {
     id: 'ac130',
     name: 'AG-130 Specter Gunship',
-    codename: 'ANGEL-OF-DEATH',
+    codename: 'SPECTER-OVERWATCH',
     category: 'Gunship Platform',
     cost: 14000000,
     unlocked: false,
@@ -494,11 +495,11 @@ export const VEHICLE_CATALOG_ITEMS: VehicleCatalogItem[] = [
     armor: 8000,
     firepower: '105mm Howitzer & 30mm autocannon',
     specialAbility: 'Orbital Pylon Devastation Pylon Circle',
-    clearanceRequirement: 'Commander War Powers Authorization'
+    clearanceRequirement: 'Commander Strike Authorization'
   },
   {
     id: 'sr72_orbital',
-    name: 'SR-72 Nightdart Hypersonic Striker',
+    name: 'HX-72 Nightdart Hypersonic Striker',
     codename: 'AURORA-BLACK',
     category: 'Orbital Hypersonic',
     cost: 35000000,
@@ -511,5 +512,41 @@ export const VEHICLE_CATALOG_ITEMS: VehicleCatalogItem[] = [
     firepower: 'Kinetic Rod Projectors & Plasma Torpedoes',
     specialAbility: 'Mach-6 Hypersonic Kinetic Shockwave',
     clearanceRequirement: 'Top Secret / Special Access Program'
+  }
+];
+
+export const INITIAL_BLUEPRINTS: BlueprintItem[] = [
+  {
+    id: 'kinetic_rod',
+    name: 'Orbital Kinetic Rod (Thor\'s Hammer)',
+    codename: 'PROJECT THOR',
+    fragmentsRequired: 3,
+    currentFragments: 1,
+    crafted: false,
+    description: 'Hypersonic tungsten pole dropped from low orbit creating massive seismic shockwaves.',
+    icon: 'zap',
+    specialType: 'orbital_rod'
+  },
+  {
+    id: 'emp_pulse_truck',
+    name: 'Mobile EMP Generator Vehicle',
+    codename: 'PROJECT ZEUS',
+    fragmentsRequired: 2,
+    currentFragments: 1,
+    crafted: false,
+    description: 'Electromagnetic blast truck that permanently disables hostile defenses and patrol convoys.',
+    icon: 'shield',
+    specialType: 'emp_pulse'
+  },
+  {
+    id: 'railgun_tank',
+    name: 'Hypersonic Railgun Super-Tank',
+    codename: 'PROJECT ODIN',
+    fragmentsRequired: 4,
+    currentFragments: 2,
+    crafted: false,
+    description: 'Electromagnetic plasma tank firing 120mm solid Sabot rounds through all concrete megastructures.',
+    icon: 'crosshair',
+    specialType: 'railgun_tank'
   }
 ];
