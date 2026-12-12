@@ -556,7 +556,11 @@ export default function App() {
       }
       return updated;
     });
-  }, [addCombatLog, cash, totalDevastationCash, selectedAssetId, activeTheaterId, strikeAssets]);
+  }, [
+    addCombatLog, cash, totalDevastationCash, selectedAssetId, activeTheaterId,
+    strikeAssets, vehicleUpgrades, theaters, settings, directives,
+    activeDirectiveIndex, blueprints, calibrations
+  ]);
 
   // Switch Theater and regenerate procedural targets
   const activeTheater = theaters.find((t) => t.id === activeTheaterId) || theaters[0];
