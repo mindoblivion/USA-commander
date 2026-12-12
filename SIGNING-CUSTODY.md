@@ -1,7 +1,7 @@
 # USA Commander — Android signing custody
 
 **Reviewed:** December 12, 2026  
-**Package:** `com.phatass.usacommander)  
+**Package:** `com.phatass.usacommander`  
 **Status:** No production upload keystore or certificate fingerprint is present in the repository. Production signing is not yet verified.
 
 ## Key custody rules
