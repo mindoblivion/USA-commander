@@ -1,7 +1,7 @@
 # USA Commander — physical Android device acceptance
 
 **Candidate:** production-signed release build from `main`  
-**Package:** `com.phatass.usacommander)  
+**Package:** `com.phatass.usacommander`  
 **Status:** not yet device-tested. CI artifacts are build evidence only; do not treat them as the final Play candidate.
 
 ## Install and launch
