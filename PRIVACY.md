@@ -1,6 +1,7 @@
 # Privacy Policy — USA Commander: Tactical Strike 3D
 
-_Effective date: December 8, 2026. Developer: Phatass. Contact:
+_Effective date: December 8, 2026. Last updated: December 11, 2026.
+Package: `com.phatass.usacommander`. Developer: Phatass. Contact:
 phatass731@gmail.com. Hosted at
 https://mindoblivion.github.io/game-privacy/usa-commander/ — enter that URL
 in Play Console. This file mirrors the hosted page; if they ever differ, the
@@ -39,8 +40,12 @@ name, email address, campaign progress, and leaderboard score are stored in
 Google Firebase (Firestore) to provide those features. Chat messages you
 send on the web version are visible to other signed-in web players.
 
-You can stop using the web version at any time. To request deletion of web
-cloud data, contact us at the address below.
+You can stop using the web version at any time. Web cloud data is retained
+while your web account exists. To request deletion of web cloud data
+(account identifier, display name, email, progress, leaderboard score and
+your chat messages), email the contact below from the account email;
+deletion removes the Firestore records for that account. The Android
+version has no account, so no account-deletion URL applies to it.
 
 ## Children
 
