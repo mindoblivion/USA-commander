@@ -134,6 +134,15 @@ export default function App() {
   // wrote the loaded progress back — a kill/crash in between erased it.
   const [saveHydrated, setSaveHydrated] = useState<boolean>(false);
   const saveHydratedRef = useRef<boolean>(false);
+  // Cloud restore waits for local hydration to finish; a deferred promise
+  // avoids losing the auth callback when Firebase resolves before local load.
+  const saveHydrationResolveRef = useRef<((value: void | PromiseLike<void>) => void) | null>(null);
+  const saveHydrationPromiseRef = useRef<Promise<void> | null>(null);
+  if (!saveHydrationPromiseRef.current) {
+    saveHydrationPromiseRef.current = new Promise<void>((resolve) => {
+      saveHydrationResolveRef.current = resolve;
+    });
+  }
   const hadLocalSaveRef = useRef<boolean>(false);
   const localSavedAtRef = useRef<number>(0);
   const lastSavedPayloadRef = useRef<string>('');
@@ -269,7 +278,16 @@ export default function App() {
       cloudAppliedForRef.current = user.uid;
       const cloudData = await loadCampaignFromCloud(user.uid).catch(() => null);
       if (!cloudData) { cloudAppliedForRef.current = ''; return; }
-      if (!saveHydratedRef.current) return;
+      // Firebase may resolve before the synchronous local-save effect has
+      // completed. Wait for its finally block rather than abandoning this
+      // account's one allowed restore attempt for the entire session.
+      if (!saveHydratedRef.current && saveHydrationPromiseRef.current) {
+        await saveHydrationPromiseRef.current;
+      }
+      if (!saveHydratedRef.current) {
+        cloudAppliedForRef.current = '';
+        return;
+      }
       // Never roll back a newer local save. Cloud wins only when there was
       // no local save at startup (fresh device restore) or its timestamp is
       // strictly newer than the local save's. Legacy local saves have no
@@ -385,6 +403,8 @@ export default function App() {
       // Sanitizers are total functions; this only guards storage access.
     } finally {
       saveHydratedRef.current = true;
+      saveHydrationResolveRef.current?.(undefined);
+      saveHydrationResolveRef.current = null;
       setSaveHydrated(true);
     }
   }, []);
