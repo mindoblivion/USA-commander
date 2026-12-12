@@ -5,9 +5,17 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,3 +25,5 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      # The Play build differs (Firebase stubbed out); CI must cover it too.
+      - run: npm run build:android
