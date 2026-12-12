@@ -7,7 +7,7 @@
 ## Install and launch
 
 - [ ] Record commit SHA, versionName/versionCode, AAB/APK artifact and signer fingerprint.
-- [ ] Install the production-key-signed release APK on a real Android phone.
+- [ ] Prefer the production-key-signed release APK. A CI-only ephemeral-key release APK may be used for a disposable smoke test, but it is not a Play upload and cannot update an install signed by the production key.
 - [ ] Confirm launcher icon, app label, splash screen and landscape orientation.
 - [ ] Cold launch, background/resume, rotate if supported and relaunch after force-stop.
 - [ ] Confirm no network/permission prompt and no crash or blank screen.
