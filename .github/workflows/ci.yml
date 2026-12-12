@@ -13,17 +13,65 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  web-and-android:
+    name: Web and native Android release verification
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      # The Play build differs (Firebase stubbed out); CI must cover it too.
-      - run: npm run build:android
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build web version
+        run: npm run build
+
+      - name: Build and sync Android-only offline bundle
+        run: npm run android:sync
+
+      - name: Verify Firebase is absent from the Android web bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSETS="android/app/src/main/assets/public"
+          test -d "$ASSETS"
+          if grep -R -n -E 'firebaseapp\.com|firestore\.googleapis\.com|AIza[0-9A-Za-z_-]{35}' "$ASSETS"; then
+            echo "::error::Firebase project endpoint or API key pattern found in the Android web assets."
+            exit 1
+          fi
+          echo "No Firebase project endpoints or API-key patterns found in Android assets."
+
+      - name: Run Android unit tests, release lint and compile APK/AAB
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace \
+            :app:testDebugUnitTest \
+            :app:lintRelease \
+            :app:assembleDebug \
+            :app:bundleRelease
+
+      - name: Upload unsigned Android CI artifacts (NOT FOR PLAY)
+        uses: actions/upload-artifact@v4
+        with:
+          name: usa-commander-android-ci-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/bundle/release/*.aab
