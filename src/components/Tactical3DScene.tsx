@@ -3,6 +3,14 @@ import * as THREE from 'three';
 // @ts-ignore
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader';
 import jeepModelUrl from '/models/desert_jeep.glb?url';
+import humveeModelUrl from '/models/armored_technical_t1151.glb?url';
+import tankModelUrl from '/models/mb2_bastion_tank.glb?url';
+import strykerModelUrl from '/models/mw8_ironclad_8x8.glb?url';
+import helicopterModelUrl from '/models/wg64_warhawk_helicopter.glb?url';
+import a10ModelUrl from '/models/va10_thunderhog.glb?url';
+import b2ModelUrl from '/models/sb2_phantomwing.glb?url';
+import ac130ModelUrl from '/models/ag130_specter_gunship.glb?url';
+import sr72ModelUrl from '/models/hx72_nightdart.glb?url';
 import {
   CombatTheater,
   DestructibleTarget,
@@ -33,6 +41,24 @@ const VEHICLE_DISPLAY_NAMES: Record<string, string> = {
   b2_bomber: 'SB-2 PHANTOMWING',
   ac130: 'AG-130 SPECTER',
   sr72_orbital: 'HX-72 NIGHTDART',
+};
+
+// Rigged GLB for every non-jeep catalog vehicle (original low-poly models,
+// fictional names; nose = -Z, ground origin, one 2 s looping clip each).
+// `scale` matches the procedural build's footprint so collision/camera
+// framing is unchanged; `centerY` is the procedural body's centre height
+// (aerial hulls float above the group origin, ground hulls sit on it).
+// The procedural builds below stay as the fallback until a model loads
+// (and if loading ever fails), and vehicle stats are identical either way.
+const VEHICLE_MODELS: Record<string, { url: string; scale: number; centerY: number | null }> = {
+  humvee: { url: humveeModelUrl, scale: 0.96, centerY: null },
+  tank: { url: tankModelUrl, scale: 0.82, centerY: null },
+  stryker: { url: strykerModelUrl, scale: 0.88, centerY: null },
+  helicopter: { url: helicopterModelUrl, scale: 0.95, centerY: 1.6 },
+  a10_jet: { url: a10ModelUrl, scale: 1.05, centerY: 1.4 },
+  b2_bomber: { url: b2ModelUrl, scale: 0.97, centerY: 1.6 },
+  ac130: { url: ac130ModelUrl, scale: 1.1, centerY: 2.2 },
+  sr72_orbital: { url: sr72ModelUrl, scale: 0.95, centerY: 1.5 },
 };
 
 interface Tactical3DSceneProps {
@@ -404,6 +430,12 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
   const vehicleRotorRef = useRef<THREE.Mesh | null>(null);
   const loadedJeepModelRef = useRef<THREE.Group | null>(null);
   const [isJeepLoaded, setIsJeepLoaded] = useState<boolean>(false);
+  // Loaded rigged vehicle GLBs by catalog id (scene + clips), the mixer
+  // driving the active one, and a tick that rebuilds the vehicle on load.
+  const loadedVehicleModelsRef = useRef<Map<string, { scene: THREE.Group; clips: THREE.AnimationClip[] }>>(new Map());
+  const vehicleMixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const vehicleClipIsFlightRef = useRef<boolean>(false);
+  const [loadedModelTick, setLoadedModelTick] = useState<number>(0);
 
   // Next-Level Combat Gameplay Refs & States
   const flaresListRef = useRef<{ mesh: THREE.Mesh; velocity: THREE.Vector3; age: number; maxAge: number }[]>([]);
@@ -501,6 +533,41 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
       }
     );
   }, [onAddCombatLog]);
+
+  // Load the active vehicle's rigged GLB on demand (cached per catalog id;
+  // only the vehicle being driven is fetched). Until it arrives — or if it
+  // fails — buildActivePlayerVehicle uses the procedural build, so gameplay
+  // never waits on the network/disk.
+  const activeVehicleId = vehicleUpgrades.activeVehicleId;
+  useEffect(() => {
+    const spec = VEHICLE_MODELS[activeVehicleId];
+    if (!spec || loadedVehicleModelsRef.current.has(activeVehicleId)) return;
+    let cancelled = false;
+    new GLTFLoader().load(
+      spec.url,
+      (gltf: any) => {
+        if (cancelled) return;
+        const rawModel = gltf.scene as THREE.Group;
+        rawModel.traverse((node: any) => {
+          if (node.isMesh) {
+            node.castShadow = true;
+            node.receiveShadow = true;
+          }
+        });
+        loadedVehicleModelsRef.current.set(activeVehicleId, {
+          scene: rawModel,
+          clips: (gltf.animations ?? []) as THREE.AnimationClip[],
+        });
+        setLoadedModelTick((t) => t + 1);
+      },
+      undefined,
+      (err: any) => {
+        console.error(`Error loading vehicle GLB for ${activeVehicleId}:`, err);
+        onAddCombatLog('⚠️ GLB Loader Info: Falling back to procedural vehicle.');
+      }
+    );
+    return () => { cancelled = true; };
+  }, [activeVehicleId, onAddCombatLog]);
 
   // 1. Joint-Ops Co-op Presence: Periodic position transmission to Firestore
   useEffect(() => {
@@ -1215,6 +1282,17 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
         vehicleRotorRef.current.rotation.y += delta * 25;
       }
 
+      // Rigged GLB clip: flight cycles (rotors/props/bob) run constantly;
+      // drive cycles (wheels/turret sweep) scale with road speed so a
+      // parked vehicle does not spin its wheels.
+      if (vehicleMixerRef.current) {
+        const veh = vehicleStateRef.current;
+        const speedFactor = vehicleClipIsFlightRef.current
+          ? 1
+          : Math.min(Math.abs(veh.speed) / Math.max(veh.maxSpeed, 1), 1.25);
+        vehicleMixerRef.current.update(delta * speedFactor);
+      }
+
       // Pulse airstrike reticle
       if (reticleRef.current) {
         reticleRef.current.rotation.y += delta * 0.8;
@@ -1895,13 +1973,62 @@ export const Tactical3DScene: React.FC<Tactical3DSceneProps> = ({
     newVeh.position.set(vehicleStateRef.current.x, vehicleStateRef.current.altitude, vehicleStateRef.current.z);
     sceneRef.current.add(newVeh);
     vehicleGroupRef.current = newVeh;
-  }, [vehicleUpgrades, isJeepLoaded]);
+  }, [vehicleUpgrades, isJeepLoaded, loadedModelTick]);
 
   // BUILD PLAYER VEHICLE BASED ON TYPE & MODIFICATIONS
   const buildActivePlayerVehicle = (upgrades: VehicleUpgradeState): THREE.Group => {
     const vType = upgrades.activeVehicleId;
     vehicleWheelsRef.current = [];
     vehicleRotorRef.current = null;
+    vehicleMixerRef.current?.stopAllAction();
+    vehicleMixerRef.current = null;
+    vehicleClipIsFlightRef.current = false;
+
+    // Rigged GLB build (stats identical to the procedural branches below,
+    // which remain the fallback until the model has loaded).
+    const glbSpec = VEHICLE_MODELS[vType];
+    const glbModel = glbSpec ? loadedVehicleModelsRef.current.get(vType) : undefined;
+    if (glbSpec && glbModel) {
+      const stats: Record<string, { maxSpeed: number; ramPower: number; turnSpeed: number; altitude: number }> = {
+        tank: { maxSpeed: 16 + upgrades.engineLevel * 2, ramPower: 28 + upgrades.ramPlowLevel * 8, turnSpeed: 2.0, altitude: 0 },
+        humvee: { maxSpeed: 24 + upgrades.engineLevel * 4, ramPower: 14 + upgrades.ramPlowLevel * 4.5, turnSpeed: 3.0, altitude: 0 },
+        stryker: { maxSpeed: 26 + upgrades.engineLevel * 4, ramPower: 20 + upgrades.ramPlowLevel * 6, turnSpeed: 2.4, altitude: 0 },
+        helicopter: { maxSpeed: 30 + upgrades.engineLevel * 4, ramPower: 15 + upgrades.ramPlowLevel * 4, turnSpeed: 2.8, altitude: 3.5 },
+        a10_jet: { maxSpeed: 40 + upgrades.engineLevel * 6, ramPower: 35, turnSpeed: 2.4, altitude: 4.0 },
+        b2_bomber: { maxSpeed: 44 + upgrades.engineLevel * 6, ramPower: 45, turnSpeed: 2.0, altitude: 5.0 },
+        ac130: { maxSpeed: 35 + upgrades.engineLevel * 5, ramPower: 40, turnSpeed: 2.2, altitude: 4.8 },
+        sr72_orbital: { maxSpeed: 55 + upgrades.engineLevel * 8, ramPower: 60, turnSpeed: 2.6, altitude: 5.5 },
+      };
+      const st = stats[vType];
+      vehicleStateRef.current.maxSpeed = st.maxSpeed;
+      vehicleStateRef.current.ramPower = st.ramPower;
+      vehicleStateRef.current.turnSpeed = st.turnSpeed;
+      vehicleStateRef.current.altitude = st.altitude;
+
+      const model = glbModel.scene.clone(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      // Centre on the group origin in X/Z; ground hulls rest on y=0,
+      // aerial hulls keep the procedural centre height. Nose is -Z in
+      // the GLBs and +Z in the procedural builds, hence the PI turn
+      // (same convention as the desert jeep above).
+      model.position.set(-center.x, glbSpec.centerY === null ? -box.min.y : glbSpec.centerY / glbSpec.scale - center.y, -center.z);
+      const wrapper = new THREE.Group();
+      wrapper.add(model);
+      wrapper.scale.setScalar(glbSpec.scale);
+      wrapper.rotation.y = Math.PI;
+
+      if (glbModel.clips.length > 0) {
+        const mixer = new THREE.AnimationMixer(model);
+        const action = mixer.clipAction(glbModel.clips[0]);
+        action.setLoop(THREE.LoopRepeat, Infinity);
+        action.play();
+        vehicleMixerRef.current = mixer;
+        vehicleClipIsFlightRef.current = glbModel.clips[0].name === 'flight_cycle';
+      }
+      return wrapper;
+    }
 
     if (vType === 'tank') {
       // 1. MB-2 BASTION MAIN BATTLE TANK (fictional)
