@@ -57,6 +57,22 @@ jobs:
           fi
           echo "No Firebase project endpoints or API-key patterns found in Android assets."
 
+      - name: Generate ephemeral CI-only upload key
+        shell: bash
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/usa-commander-ci-only.jks" \
+            -storepass ci-only-password \
+            -alias upload \
+            -keypass ci-only-password \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=USA Commander CI Only"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/usa-commander-ci-only.jks" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=ci-only-password" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=upload" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=ci-only-password" >> "$GITHUB_ENV"
+
       - name: Run Android unit tests, release lint and compile APK/AAB
         working-directory: android
         run: |
@@ -66,6 +82,22 @@ jobs:
             :app:lintRelease \
             :app:assembleDebug \
             :app:bundleRelease
+
+      - name: Verify CI AAB signer matches ephemeral key (not for Play)
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          jarsigner -verify "$AAB" >/dev/null
+          ACTUAL="$(keytool -printcert -jarfile "$AAB" | awk -F': ' '/SHA256:/ {print toupper($2); exit}')"
+          EXPECTED="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | awk -F': ' '/SHA256:/ {print toupper($2); exit}')"
+          normalize() { printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]'; }
+          if [ "$(normalize "$ACTUAL")" != "$(normalize "$EXPECTED")" ]; then
+            echo "::error::CI AAB signer does not match ephemeral CI key."
+            exit 1
+          fi
+          echo "CI AAB is signed with the ephemeral CI-only key."
 
       - name: Verify merged release manifest remains offline
         shell: bash
@@ -84,10 +116,10 @@ jobs:
           done
           echo "Merged release manifest contains no INTERNET permission."
 
-      - name: Upload unsigned Android CI artifacts (NOT FOR PLAY)
+      - name: Upload ephemeral-key CI artifacts (NEVER upload to Play)
         uses: actions/upload-artifact@v4
         with:
-          name: usa-commander-android-ci-${{ github.sha }}
+          name: usa-commander-ci-only-${{ github.sha }}
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/debug/*.apk
