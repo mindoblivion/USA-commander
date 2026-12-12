@@ -11,3 +11,10 @@ coverage/
 .app.json*
 .types/
 base44/.app.jsonc
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+*.keystore
+*.jks
+key.properties
