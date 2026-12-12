@@ -456,7 +456,7 @@ export const VEHICLE_CATALOG_ITEMS: VehicleCatalogItem[] = [
     category: 'Close Air Support',
     cost: 1900000,
     unlocked: false,
-    description: 'Titanium-armored low-altitude tank killer. Decimates entire city blocks with 30mm Gatling fire and Lancer missiles.',
+    description: 'Titanium-armored low-altitude tank killer. Decimates Legion fortified blocks with 30mm Gatling fire and Lancer missiles.',
     icon: 'zap',
     topSpeed: 120,
     ramPower: 3200,
