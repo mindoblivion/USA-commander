@@ -144,8 +144,17 @@ export async function saveCampaignToCloud(data: CloudSaveData): Promise<boolean>
       email: user.email || data.email || '',
       updatedAt: new Date().toISOString()
     }, { merge: true });
+  } catch (error) {
+    // The private campaign document is the authoritative cloud save.
+    // Report failure only when this write fails; the local save is unaffected.
+    console.warn(`Cloud campaign save failed for ${path} (local save is unaffected):`, error);
+    return false;
+  }
 
-    // Also update public leaderboard entry
+  // The public leaderboard is supplemental. A leaderboard permission or
+  // availability issue must not make a successfully stored campaign appear
+  // to have failed to sync.
+  try {
     await setDoc(doc(db, 'leaderboard', user.uid), {
       id: user.uid,
       userId: user.uid,
@@ -155,14 +164,11 @@ export async function saveCampaignToCloud(data: CloudSaveData): Promise<boolean>
       thunderStrikes: data.unlockedWeapons?.includes('thunder_bomb') ? 1 : 0,
       updatedAt: new Date().toISOString()
     }, { merge: true });
-
-    return true;
   } catch (error) {
-    // Do not throw: callers treat this as boolean-returning, and the throw
-    // turned offline/permission failures into unhandled rejections.
-    console.warn(`Cloud save failed for ${path} (local save is unaffected):`, error);
-    return false;
+    console.warn('Campaign cloud save succeeded, but leaderboard sync failed:', error);
   }
+
+  return true;
 }
 
 /**
