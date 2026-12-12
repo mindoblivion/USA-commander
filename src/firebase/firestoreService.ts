@@ -67,6 +67,19 @@ export interface CommanderAchievement {
   unlockedAt: string;
 }
 
+export interface CloudCampaignSnapshot {
+  strikeAssets: unknown[];
+  vehicleUpgrades: Record<string, unknown>;
+  theaters: unknown[];
+  settings: Record<string, unknown>;
+  unlockedMedals: CommanderAchievement[];
+  directives: unknown[];
+  activeDirectiveIndex: number;
+  blueprints: unknown[];
+  calibrations: Record<string, unknown>;
+  selectedAssetId: string;
+}
+
 export interface CloudSaveData {
   userId: string;
   callsign?: string;
@@ -77,6 +90,7 @@ export interface CloudSaveData {
   activeTheaterId?: string;
   unlockedWeapons?: string[];
   achievements?: CommanderAchievement[];
+  campaignSnapshot?: CloudCampaignSnapshot;
   updatedAt: string;
   createdAt?: string;
 }
