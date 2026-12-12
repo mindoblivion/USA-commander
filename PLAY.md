@@ -24,10 +24,22 @@ cd android
 - versionCode 1, versionName 1.0. Bump versionCode for every upload.
 - Release build uses R8 (`minifyEnabled true` + `shrinkResources true`, enabled 2026-12-09) — device-QA the **release** build (launch, splash, deploy, jeep model, victory fanfare), not just debug, before upload.
 
-## Signing (director only — never commit keystores or passwords)
-1. Create an upload keystore outside the repo and back it up in two places.
-2. Enroll in Play App Signing; upload the first AAB signed with the upload key.
-3. Keep `key.properties` / keystore paths out of git (already in `.gitignore`).
+## Signing and production upload candidate
+
+The Gradle release build reads the owner-provided environment variables
+`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`.
+If any is absent, the release AAB remains unsigned. The manual
+`.github/workflows/android-play-upload.yml` workflow requires the five
+`USA_COMMANDER_UPLOAD_*` secrets documented in `SIGNING-CUSTODY.md`,
+restores the owner-provided keystore on its ephemeral runner, builds the
+release AAB/APK, and verifies the certificate fingerprint. It creates an
+artifact only; it does not publish to Google Play.
+
+Never commit a keystore or password. If this package already exists in
+Play Console, use the existing upload key or complete the official upload
+key reset process; do not replace it casually. The exact SHA-256 fingerprint
+must be recorded in the GitHub Actions secret before the workflow can pass.
+
 
 ## Play Console checklist
 - [ ] Confirm applicationId + app name availability; create app (Game, free).
@@ -37,7 +49,7 @@ cd android
 - [ ] Ads declaration: No ads. Government app: No. Financial features: None. Health: None.
 - [ ] Store listing: see `STORE_LISTING.md` in this repository; icon 512×512 + feature graphic 1024×500 provided; add real device screenshots (min 2, landscape 16:9 recommended).
 - [ ] Closed testing: personal developer accounts need 12+ testers opted in for 14 continuous days before production access (check current Console requirement for this account).
-- [ ] Device QA before upload: first-run How to Play, Deploy, drive/ram, strike, hull damage/redeploy, pause, theater victory, save persistence after force-stop, settings reset, landscape on phone + tablet, low-end performance.
+- [ ] Device QA before upload: follow `DEVICE-ACCEPTANCE.md` for first-run How to Play, deploy/drive/ram/strike/air support, hull damage/redeploy, pause, mission victory, save persistence, offline mode, settings reset, phone/tablet layout and low-end performance.
 
 ## Known blockers before production
 1. **Licenses: cleared under Walter's 2026-12-09 ruling** — original assets (2026-12-08); ISC + 0BSD approved for shipped code (lucide-react, canvas-confetti, tslib); MPL-2.0 approved build-tools only (lightningcss via Tailwind, does not ship). Only residual: BlueOak-1.0.0 / Unlicense / CC-BY caniuse-lite in dev-only tooling, outside the approved list but never shipped — flagged in LICENSES.md for Walter's awareness, not a submission blocker unless he rules otherwise. Firebase SDK does not ship in the Android build; its deps remain in the lockfile for web.
