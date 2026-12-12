@@ -136,7 +136,7 @@ export default function App() {
   const saveHydratedRef = useRef<boolean>(false);
   // Cloud restore waits for local hydration to finish; a deferred promise
   // avoids losing the auth callback when Firebase resolves before local load.
-  const saveHydrationResolveRef = useRef<(() => void) | null>(null);
+  const saveHydrationResolveRef = useRef<((value: void | PromiseLike<void>) => void) | null>(null);
   const saveHydrationPromiseRef = useRef<Promise<void> | null>(null);
   if (!saveHydrationPromiseRef.current) {
     saveHydrationPromiseRef.current = new Promise<void>((resolve) => {
@@ -403,7 +403,7 @@ export default function App() {
       // Sanitizers are total functions; this only guards storage access.
     } finally {
       saveHydratedRef.current = true;
-      saveHydrationResolveRef.current?.();
+      saveHydrationResolveRef.current?.(undefined);
       saveHydrationResolveRef.current = null;
       setSaveHydrated(true);
     }
