@@ -88,6 +88,23 @@ jobs:
             :app:bundleRelease \
             :app:assembleRelease
 
+      - name: Verify merged release manifest remains offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t manifests < <(find android/app/build/intermediates -type f -name AndroidManifest.xml -path '*release*' | sort)
+          if [ "${#manifests[@]}" -eq 0 ]; then
+            echo "::error::No merged Android release manifest found after packaging."
+            exit 1
+          fi
+          for manifest in "${manifests[@]}"; do
+            if grep -q 'android.permission.INTERNET' "$manifest"; then
+              echo "::error::Unexpected INTERNET permission in production release manifest: $manifest"
+              exit 1
+            fi
+          done
+          echo "Production release manifest contains no INTERNET permission."
+
       - name: Verify production signer and release metadata
         shell: bash
         env:
