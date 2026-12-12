@@ -322,9 +322,12 @@ export default function App() {
         }
         setBlueprints(sanitizeBlueprints(snapshot.blueprints));
         setCalibrations(sanitizeCalibrations(snapshot.calibrations));
-        if (typeof snapshot.selectedAssetId === 'string' &&
-          (savedAssets ?? INITIAL_STRIKE_ASSETS).some((a) => a.id === snapshot.selectedAssetId && a.unlocked)) {
-          setSelectedAssetId(snapshot.selectedAssetId);
+        const restoredSelectedAssetId = typeof snapshot.selectedAssetId === 'string'
+          ? migrateStrikeId(snapshot.selectedAssetId)
+          : '';
+        if (restoredSelectedAssetId &&
+          (savedAssets ?? INITIAL_STRIKE_ASSETS).some((a) => a.id === restoredSelectedAssetId && a.unlocked)) {
+          setSelectedAssetId(restoredSelectedAssetId);
         }
       }
       const cloudMedals = migrateMedals(snapshot?.unlockedMedals ?? cloudData.achievements);
