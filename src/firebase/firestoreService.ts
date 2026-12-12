@@ -69,14 +69,14 @@ export interface CommanderAchievement {
 
 export interface CloudCampaignSnapshot {
   strikeAssets: unknown[];
-  vehicleUpgrades: Record<string, unknown>;
+  vehicleUpgrades: unknown;
   theaters: unknown[];
-  settings: Record<string, unknown>;
+  settings: unknown;
   unlockedMedals: CommanderAchievement[];
   directives: unknown[];
   activeDirectiveIndex: number;
   blueprints: unknown[];
-  calibrations: Record<string, unknown>;
+  calibrations: unknown;
   selectedAssetId: string;
 }
 
