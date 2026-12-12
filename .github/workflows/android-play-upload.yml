@@ -1,0 +1,120 @@
+name: Build production-signed Play upload candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: usa-commander-play-upload-candidate
+  cancel-in-progress: false
+
+jobs:
+  production_bundle:
+    name: Sign and verify Play upload candidate (main only)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Preflight production signing secrets
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.USA_COMMANDER_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.USA_COMMANDER_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.USA_COMMANDER_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.USA_COMMANDER_UPLOAD_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.USA_COMMANDER_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD EXPECTED_CERT; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required USA Commander production signing secret: $name. Configure the documented secrets only after confirming the original Play upload key."
+              exit 1
+            fi
+          done
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Type-check and build the Android-only offline bundle
+        run: |
+          npm run lint
+          npm run build
+          npm run android:sync
+
+      - name: Restore the owner-provided upload keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.USA_COMMANDER_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.USA_COMMANDER_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.USA_COMMANDER_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.USA_COMMANDER_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/usa-commander-signing"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/usa-commander-signing/upload-key.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/usa-commander-signing/upload-key.jks" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build production-signed AAB and APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace \
+            :app:testDebugUnitTest \
+            :app:lintRelease \
+            :app:bundleRelease \
+            :app:assembleRelease
+
+      - name: Verify production signer and release metadata
+        shell: bash
+        env:
+          EXPECTED_CERT: ${{ secrets.USA_COMMANDER_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$AAB"
+          test -s "$APK"
+          jarsigner -verify "$AAB" >/dev/null
+          ACTUAL="$(keytool -printcert -jarfile "$AAB" | awk -F': ' '/SHA256:/ {print toupper($2); exit}')"
+          normalize() { printf '%s' "$1" | tr -d ':' | tr '[:lower:]' '[:upper:]'; }
+          if [ "$(normalize "$ACTUAL")" != "$(normalize "$EXPECTED_CERT")" ]; then
+            echo "::error::AAB signer does not match USA_COMMANDER_UPLOAD_CERT_SHA256. Refusing to upload artifact."
+            exit 1
+          fi
+          grep -Fq 'applicationId "com.phatass.usacommander"' android/app/build.gradle
+          grep -Fq 'versionCode 1' android/app/build.gradle
+          grep -Fq 'versionName "1.0"' android/app/build.gradle
+          echo "AAB signer matches the owner-provided upload certificate."
+
+      - name: Upload verified production-signed candidate (not auto-published)
+        uses: actions/upload-artifact@v4
+        with:
+          name: usa-commander-play-upload-candidate-v1.0
+          if-no-files-found: error
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/apk/release/app-release.apk
