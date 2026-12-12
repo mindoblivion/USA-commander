@@ -32,7 +32,7 @@ cd android
 - [ ] Data Safety: **No data collected or shared** (Android build — no INTERNET permission, Firebase stubbed out, no analytics/ads SDKs). No account creation, so no account-deletion URL applies; in-game Settings > Compliance & Legal > Reset Data erases the local save (incl. medals/settings), and uninstall/clear-storage also works.
 - [ ] Content rating (IARC): cartoon/fantasy violence, war/military theme, no blood/gore, no sexual content, no gambling, no profanity, no user interaction (Android), no location sharing, no digital purchases. Expect Teen / PEGI 12-ish; answer honestly and accept the result. Not Designed for Families; target age 13+ (art style is chibi — do not market to children).
 - [ ] Ads declaration: No ads. Government app: No. Financial features: None. Health: None.
-- [ ] Store listing: see `store-listing.md` in the audit artifacts; icon 512×512 + feature graphic 1024×500 provided; add real device screenshots (min 2, landscape 16:9 recommended).
+- [ ] Store listing: see `STORE_LISTING.md` in this repository; icon 512×512 + feature graphic 1024×500 provided; add real device screenshots (min 2, landscape 16:9 recommended).
 - [ ] Closed testing: personal developer accounts need 12+ testers opted in for 14 continuous days before production access (check current Console requirement for this account).
 - [ ] Device QA before upload: first-run How to Play, Deploy, drive/ram, strike, hull damage/redeploy, pause, theater victory, save persistence after force-stop, settings reset, landscape on phone + tablet, low-end performance.
 
