@@ -303,7 +303,30 @@ export default function App() {
           setSelectedAssetId(migrateStrikeId(cloudData.selectedAssetId));
         }
       }
-      const cloudMedals = migrateMedals(cloudData.achievements);
+      // Newer cloud saves carry the same full campaign snapshot as local v2.
+      // Older cloud documents remain compatible through the legacy fields above.
+      const snapshot = cloudData.campaignSnapshot;
+      if (snapshot) {
+        const savedAssets = migrateStrikeAssets(snapshot.strikeAssets);
+        if (savedAssets) setStrikeAssets(savedAssets);
+        const savedTheaters = migrateTheaters(snapshot.theaters) ?? COMBAT_THEATERS;
+        setTheaters(savedTheaters);
+        setSettings(sanitizeSettings(snapshot.settings));
+        setVehicleUpgrades(sanitizeVehicleUpgrades(snapshot.vehicleUpgrades));
+        setDirectives(sanitizeDirectives(snapshot.directives));
+        if (typeof snapshot.activeDirectiveIndex === 'number' && Number.isFinite(snapshot.activeDirectiveIndex)) {
+          setActiveDirectiveIndex(
+            Math.min(INITIAL_COMMANDER_DIRECTIVES.length - 1, Math.max(0, Math.floor(snapshot.activeDirectiveIndex)))
+          );
+        }
+        setBlueprints(sanitizeBlueprints(snapshot.blueprints));
+        setCalibrations(sanitizeCalibrations(snapshot.calibrations));
+        if (typeof snapshot.selectedAssetId === 'string' &&
+          (savedAssets ?? INITIAL_STRIKE_ASSETS).some((a) => a.id === snapshot.selectedAssetId && a.unlocked)) {
+          setSelectedAssetId(snapshot.selectedAssetId);
+        }
+      }
+      const cloudMedals = migrateMedals(snapshot?.unlockedMedals ?? cloudData.achievements);
       if (cloudMedals) {
         // Merge, never shrink: a medal earned locally since the last sync
         // must not disappear because an older cloud copy was restored.
@@ -312,7 +335,9 @@ export default function App() {
           return [...prev, ...cloudMedals.filter((m) => !seen.has(m.id))];
         });
       }
-      addCombatLog('Restored campaign progress and medals from Firebase Cloud Save.');
+      addCombatLog(snapshot
+        ? 'Restored full campaign progress and medals from Firebase Cloud Save.'
+        : 'Restored legacy campaign progress and medals from Firebase Cloud Save.');
     });
 
     return () => unsub();
@@ -465,6 +490,18 @@ export default function App() {
         activeTheaterId,
         unlockedWeapons: strikeAssets.filter((a) => a.unlocked).map((a) => a.id),
         achievements: unlockedMedals,
+        campaignSnapshot: {
+          strikeAssets: strikeAssets.map((a) => (a.currentCooldown === 0 ? a : { ...a, currentCooldown: 0 })),
+          vehicleUpgrades,
+          theaters,
+          settings,
+          unlockedMedals,
+          directives,
+          activeDirectiveIndex,
+          blueprints,
+          calibrations,
+          selectedAssetId
+        },
         updatedAt: new Date().toISOString()
       });
       if (ok) addCombatLog('Tactical campaign state and medals synced to Firestore cloud.');
@@ -501,6 +538,18 @@ export default function App() {
           activeTheaterId,
           unlockedWeapons: strikeAssets.filter((a) => a.unlocked).map((a) => a.id),
           achievements: updated,
+          campaignSnapshot: {
+            strikeAssets: strikeAssets.map((a) => (a.currentCooldown === 0 ? a : { ...a, currentCooldown: 0 })),
+            vehicleUpgrades,
+            theaters,
+            settings,
+            unlockedMedals: updated,
+            directives,
+            activeDirectiveIndex,
+            blueprints,
+            calibrations,
+            selectedAssetId
+          },
           updatedAt: new Date().toISOString()
         });
       }
@@ -1174,6 +1223,18 @@ export default function App() {
         activeTheaterId: 'metropolis_alpha',
         unlockedWeapons: INITIAL_STRIKE_ASSETS.filter((a) => a.unlocked).map((a) => a.id),
         achievements: [],
+        campaignSnapshot: {
+          strikeAssets: INITIAL_STRIKE_ASSETS,
+          vehicleUpgrades: DEFAULT_VEHICLE_UPGRADES,
+          theaters: COMBAT_THEATERS,
+          settings: DEFAULT_GAME_SETTINGS,
+          unlockedMedals: [],
+          directives: INITIAL_COMMANDER_DIRECTIVES,
+          activeDirectiveIndex: 0,
+          blueprints: INITIAL_BLUEPRINTS,
+          calibrations: { napalmPools: false, depletedUranium: false },
+          selectedAssetId: 'f16_strafe'
+        },
         updatedAt: new Date().toISOString()
       }).catch(() => addCombatLog('⚠️ Cloud save could not be reset; it may restore old progress on sign-in.'));
     }
