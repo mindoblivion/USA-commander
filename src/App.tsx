@@ -311,6 +311,7 @@ export default function App() {
         if (savedAssets) setStrikeAssets(savedAssets);
         const savedTheaters = migrateTheaters(snapshot.theaters) ?? COMBAT_THEATERS;
         setTheaters(savedTheaters);
+        setActiveTheaterId(sanitizeActiveTheaterId(cloudData.activeTheaterId, savedTheaters));
         setSettings(sanitizeSettings(snapshot.settings));
         setVehicleUpgrades(sanitizeVehicleUpgrades(snapshot.vehicleUpgrades));
         setDirectives(sanitizeDirectives(snapshot.directives));
