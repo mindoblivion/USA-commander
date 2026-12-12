@@ -28,6 +28,28 @@ service cloud.firestore {
       return resource.data;
     }
 
+    // Optional complete campaign snapshot for web cloud restore. Each field
+    // is shape-checked here; the client also sanitizes every value on load.
+    function isValidCampaignSnapshot(snapshot) {
+      return snapshot is map
+        && snapshot.keys().hasAll([
+          'strikeAssets', 'vehicleUpgrades', 'theaters', 'settings',
+          'unlockedMedals', 'directives', 'activeDirectiveIndex',
+          'blueprints', 'calibrations', 'selectedAssetId'
+        ])
+        && snapshot.strikeAssets is list && snapshot.strikeAssets.size() <= 32
+        && snapshot.vehicleUpgrades is map
+        && snapshot.theaters is list && snapshot.theaters.size() <= 32
+        && snapshot.settings is map
+        && snapshot.unlockedMedals is list && snapshot.unlockedMedals.size() <= 100
+        && snapshot.directives is list && snapshot.directives.size() <= 100
+        && snapshot.activeDirectiveIndex is number
+        && snapshot.activeDirectiveIndex >= 0 && snapshot.activeDirectiveIndex <= 100
+        && snapshot.blueprints is list && snapshot.blueprints.size() <= 100
+        && snapshot.calibrations is map
+        && snapshot.selectedAssetId is string && snapshot.selectedAssetId.size() <= 64;
+    }
+
     // Validation for UserSave entity
     function isValidUserSave(data) {
       return data.keys().hasAll(['userId', 'cash', 'totalDevastationCash', 'updatedAt'])
@@ -43,7 +65,8 @@ service cloud.firestore {
         && (!('selectedAssetId' in data) || (data.selectedAssetId is string && data.selectedAssetId.size() <= 64))
         && (!('activeTheaterId' in data) || (data.activeTheaterId is string && data.activeTheaterId.size() <= 64))
         && (!('unlockedWeapons' in data) || (data.unlockedWeapons is list && data.unlockedWeapons.size() <= 20))
-        && (!('achievements' in data) || (data.achievements is list && data.achievements.size() <= 20));
+        && (!('achievements' in data) || (data.achievements is list && data.achievements.size() <= 20))
+        && (!('campaignSnapshot' in data) || isValidCampaignSnapshot(data.campaignSnapshot));
     }
 
     // Validation for Leaderboard entry
