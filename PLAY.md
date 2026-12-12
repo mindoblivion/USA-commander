@@ -9,6 +9,9 @@
 - Remote Google Fonts removed so the app makes zero third-party requests offline; system font stacks are used.
 
 ## Build
+
+Use **JDK 21** with the committed Android Gradle wrapper (Capacitor 8.6 compiles its native Java sources for release 21). Main CI run [48989434746](https://github.com/mindoblivion/USA-Commander/actions/runs/48989434746) passed web typecheck/build, Android-only sync, Gradle unit tests, release lint, debug APK, release AAB and the merged-manifest no-INTERNET check. Its unsigned CI artifacts are not Play upload candidates.
+
 ```bash
 npm ci
 npm run android:sync        # vite build --mode android (Firebase stubbed out) + cap sync android
